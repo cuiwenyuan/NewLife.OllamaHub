@@ -35,8 +35,8 @@
   <ItemGroup>
     <!-- 仅引用 NewLife 生态 NuGet，无任何第三方（含 Microsoft.Extensions.*）
          版本跟随上游最新稳定版；NewLife.Core 12.x 为大版本升级，升级后必须双框架回归 self-test -->
-    <PackageReference Include="NewLife.Core" Version="12.0.2026.1024" />
-    <PackageReference Include="NewLife.Agent" Version="10.18.2026.1024" />
+    <PackageReference Include="NewLife.Core" Version="12.1.2026.1201" />
+    <PackageReference Include="NewLife.Agent" Version="10.19.2026.1201" />
   </ItemGroup>
   <ItemGroup>
     <!-- 内嵌 Web 管理面板 HTML（随单文件 exe 打包，离线可用） -->
