@@ -138,10 +138,13 @@ public static class ProviderPresets
             },
         });
 
-        // 4) 智谱 GLM（2026-11-24 复核：GLM-5.4 已于 2026-11-23 晚发布 —— 首个 Loop Transformer 架构旗舰，
-        //    750B 基座达 2~3T 级水平，原生视觉 + "泛 Coding"（Code to Video/3D/Image），默认 200 tok/s（高峰 70~80）。
-        //    **但官方明确"API 将在完成安全评估后开放"**，截至 2026-11-24 仅 GLM Coding Plan 与 ZCode/Trae/WorkBuddy/Qoder
-        //    可用，开放平台无此模型 → 按"无线上端点不写入"原则暂不加入，待 API 开放后补 glm-5.4 / zhipu-glm-5.4。
+        // 4) 智谱 GLM（2026-12-01 复核：GLM-5.4 已于 2026-11-23 晚发布 —— 首个 Loop Transformer 架构旗舰，
+        //    750B 基座达 2~3T 级水平，原生视觉（文本/图像/视频/文件输入）+ "泛 Coding"（Code to Video/3D/Image），
+        //    1M 上下文 / 最大输出 128K，非高峰 200 tok/s（高峰 70~80）。**截至 12-01 API 仍未开放**
+        //    （官方口径"完成安全评估后开放"，仅 GLM Coding Plan 与 ZCode/Trae/WorkBuddy/Qoder 可用；
+        //    七牛云/CodeFast 等第三方已挂参考价，但非智谱官方 API，不作为写入依据）。
+        //    → 仍按"无线上端点不写入"原则暂不加入；**API 开放后补入**：
+        //      glm-5.4（ctx 1000000 / max 131072 / vision true）+ zhipu 通道 zhipu-glm-5.4（命名空间化）。
         //    下一代 GLM-5.5（约 3T）预计 2026-12。）
         // BigModel 通道（open.bigmodel.cn）—— 默认 GLM 供应商，沿用历史 baseUrl 不破坏老配置。
         list.Add(new ProviderPreset
@@ -166,7 +169,8 @@ public static class ProviderPresets
         //   - 模型 Id 用 zhipu-glm-5.3 等，避免与 glm 供应商的 glm-5.3 在 /api/tags 撞车；
         //   - upstreamModel 仍填真正上游名 glm-5.3，发给 Z.ai 的请求体 model 字段正确。
         // 用户可按需二选一，或两家都启用、在客户端各自选择。
-        // 待办：GLM-5.4 的 API 开放后，两个通道需同时补 glm-5.4 与 zhipu-glm-5.4（保留命名空间化约定）。
+        // 待办：GLM-5.4 的 API 截至 2026-12-01 仍未开放（官方"安全评估后开放"）；开放后两通道需同时补
+        //       glm-5.4 与 zhipu-glm-5.4（保留命名空间化约定，规格：1M 上下文 / 最大输出 128K / 原生视觉）。
         list.Add(new ProviderPreset
         {
             Id = "zhipu",
