@@ -28,6 +28,13 @@
 - **定价提醒已生效**：Gemini 4 Carbon / Argon 自 **2026-12-01 起**正式涨价至 $4/$20（首发价 $2/$10 已结束），文档表述同步更新。
 - 代码零改动（预设模型集不变），self-test 双框架 324/0 全绿。
 
+### 模型与协议：2026-12-09 复核
+- **GLM-5.4 API 已开放**（智谱官方公告 12-02）：双通道补入 `glm-5.4` 与 `zhipu-glm-5.4`（命名空间化，`upstreamModel: glm-5.4`），1M 上下文 / 128K 输出 / 原生视觉（文本·图像·视频·文件）/ 思考常开且默认保留思考。官方支持 OpenAI Chat Completion、Response 与 Anthropic Message 协议，价格与上代持平。
+- **Qwen4-35B-A3B 上线**（阿里云百炼 12-04）：开源版 `qwen4-35b-a3b` 入 `qwen` 预设，35B 总参 / 3B 激活，1M 上下文，文本+图像+视频输入，思考常开，输出上限保守取 131072。
+- **新增入站 Anthropic Messages 端点 `POST /v1/messages`**：对齐 Ollama 官方 2026 年新增兼容端点，Claude Code 等 Anthropic 客户端可直接接入。支持 system / 多轮 / base64 图片 / 工具调用与结果 / thinking 块；流式发 `message_start` → `content_block_*` → `message_delta` → `message_stop`，错误按 Anthropic `type=error` 结构返回。上游协议仍由 `apiMode` 决定，入站与出站解耦。
+- **生命周期标注**：Gemini `gemini-4-argon` 官方弃用，12-15 起 Gemini Developer API 自动路由至 Carbon（$4/$20）；未写入的传闻模型：Claude Opus 5.6 / Sonnet 5.6、Gemini 4 Krypton、GPT-6.3、DeepSeek V5、GLM-5.5、Grok 4.8、Gemini Nano Banana 3（图像生成）。
+- 防漂移断言新增 3 条、入站协议断言新增 16 条，self-test **324 → 343，双框架 343/0 全绿**；样例配置 `settings.sample.json` 24→27、`settings.newmodels.json` 56→59、`settings.qwen-kimi-glm.json` 16→18。
+
 ### 版本号规则改为日期式（对齐 NewLife 主干库）
 
 - **规则**：`AssemblyVersion` / `FileVersion` 统一为 `主.次.年.月日`，tag 同步改为 `v主.次.年.月日`（例 `v1.3.2026.1113`）。此前 `AssemblyVersion` 为「距 2000-01-01 天数 + 自午夜半秒数」，同一天每次构建都会变，无法满足「一天一个版本号」。

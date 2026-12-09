@@ -164,6 +164,17 @@
       "thinking": true
     },
     {
+      "id": "qwen4-35b-a3b",
+      "displayName": "通义千问 Qwen4 35B A3B",
+      "family": "qwen",
+      "provider": "qwen",
+      "contextLength": 1000000,
+      "maxTokens": 131072,
+      "tools": true,
+      "vision": true,
+      "thinking": true
+    },
+    {
       "id": "qwen3.8-max",
       "displayName": "通义千问 Qwen3.8 Max",
       "family": "qwen",
@@ -196,6 +207,17 @@
       "thinking": true
     },
     {
+      "id": "glm-5.4",
+      "displayName": "GLM-5.4",
+      "family": "glm",
+      "provider": "glm",
+      "contextLength": 1000000,
+      "maxTokens": 131072,
+      "tools": true,
+      "vision": true,
+      "thinking": true
+    },
+    {
       "id": "glm-5.3",
       "displayName": "GLM-5.3",
       "family": "glm",
@@ -212,6 +234,18 @@
       "provider": "glm",
       "contextLength": 1000000,
       "maxTokens": 8192,
+      "tools": true,
+      "vision": true,
+      "thinking": true
+    },
+    {
+      "id": "zhipu-glm-5.4",
+      "upstreamModel": "glm-5.4",
+      "displayName": "GLM-5.4 (Z.ai)",
+      "family": "glm",
+      "provider": "zhipu",
+      "contextLength": 1000000,
+      "maxTokens": 131072,
       "tools": true,
       "vision": true,
       "thinking": true

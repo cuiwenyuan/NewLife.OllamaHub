@@ -90,6 +90,9 @@ namespace NewLife.OllamaHub.Commands
             CheckResponsesStreamTranslation();
             CheckResponsesNonStream();
 
+            // ---- 2026-12-09：Ollama 官方新增 Anthropic Messages 兼容端点的入站翻译 ----
+            CheckAnthropicInbound();
+
             XTrace.WriteLine("===== SelfTest 完成：通过 {0}，失败 {1} =====", _pass, _fail);
             return _fail;
         }
@@ -571,10 +574,10 @@ namespace NewLife.OllamaHub.Commands
             var expected = new Dictionary<String, String[]>(StringComparer.OrdinalIgnoreCase)
             {
                 ["deepseek"]   = new[] { "deepseek-flash", "deepseek-v4-pro" },
-                ["qwen"]       = new[] { "qwen4-max", "qwen3.8-max", "qwen3.8-flash", "qwen3.8-27b" },
+                ["qwen"]       = new[] { "qwen4-max", "qwen4-35b-a3b", "qwen3.8-max", "qwen3.8-flash", "qwen3.8-27b" },
                 ["kimi"]       = new[] { "kimi-k3.1-pro", "kimi-k3" },
-                ["glm"]        = new[] { "glm-5.3", "glm-5.3-flash", "glm-5.3-flashx" },
-                ["zhipu"]      = new[] { "zhipu-glm-5.3", "zhipu-glm-5.3-flash", "zhipu-glm-5.3-flashx" },
+                ["glm"]        = new[] { "glm-5.4", "glm-5.3", "glm-5.3-flash", "glm-5.3-flashx" },
+                ["zhipu"]      = new[] { "zhipu-glm-5.4", "zhipu-glm-5.3", "zhipu-glm-5.3-flash", "zhipu-glm-5.3-flashx" },
                 ["siliconflow"]= new[] { "deepseek-ai/DeepSeek-V4-Flash-0731", "zhipuai/GLM-5.3", "moonshotai/Kimi-K3.1-Pro" },
                 ["volcengine"] = new[] { "doubao-seed-2-1-pro-260915", "doubao-seed-2-1-lite-260915", "doubao-seed-evolving", "kimi-k3-1-pro-261024" },
                 ["hunyuan"]    = new[] { "hy3", "hy4", "hy4-flash" },
@@ -617,6 +620,10 @@ namespace NewLife.OllamaHub.Commands
             var json = new OpenAiUpstreamAdapter().BuildRequest(req, zModel, forceStream: false);
             Assert("上游名映射：请求体含真实上游模型名 glm-5.3", json.Contains("glm-5.3"));
             Assert("上游名映射：请求体不含命名空间 Id zhipu-glm-5.3", !json.Contains("zhipu-glm-5.3"));
+
+            // 1b) 12-02 新增 GLM-5.4 双通道同样必须映射回真实上游名
+            var z54 = zhipu.Models.First(m => m.Id == "zhipu-glm-5.4");
+            Assert("上游名映射：zhipu-glm-5.4 → glm-5.4", z54.UpstreamModelName == "glm-5.4");
 
             // 3) 回落语义：未配置 UpstreamModel 时，UpstreamModelName == Id（如 glm 供应商）
             var glmModel = all.First(p => String.Equals(p.Id, "glm", StringComparison.OrdinalIgnoreCase))
@@ -776,6 +783,77 @@ namespace NewLife.OllamaHub.Commands
             Assert("Anthropic 非流式：文本 Hello", nd.Contains("\"content\":\"Hello\""));
             Assert("Anthropic 非流式：工具名 f", nd.Contains("\"f\""));
             Assert("Anthropic 非流式：eval_count 回填", nd.Contains("\"eval_count\":4"));
+        }
+
+        /// <summary>2026-12-09：Ollama 新兼容端点 /v1/messages —— Anthropic 入站请求/响应双向翻译。</summary>
+        private static void CheckAnthropicInbound()
+        {
+            var adapter = new AnthropicInboundAdapter();
+            var request = @"{
+                ""model"": ""glm-5.4"",
+                ""max_tokens"": 1024,
+                ""stream"": true,
+                ""system"": ""be concise"",
+                ""messages"": [
+                    {""role"": ""user"", ""content"": [
+                        {""type"": ""text"", ""text"": ""hello""},
+                        {""type"": ""image"", ""source"": {""type"": ""base64"", ""media_type"": ""image/png"", ""data"": ""AAAA""}}
+                    ]}
+                ],
+                ""tools"": [
+                    {""name"": ""lookup"", ""description"": ""d"", ""input_schema"": {""type"": ""object"", ""properties"": {""q"": {""type"": ""string""}}}}
+                ]
+            }";
+            var parsed = adapter.Parse(request);
+            Assert("Anthropic 入站：model 解析", parsed.Model == "glm-5.4" && parsed.Chat.model == "glm-5.4");
+            Assert("Anthropic 入站：stream 解析", parsed.Stream);
+            Assert("Anthropic 入站：system 置顶", parsed.Chat.messages.Count == 2 &&
+                parsed.Chat.messages[0].role == "system" && parsed.Chat.messages[0].content == "be concise");
+            Assert("Anthropic 入站：base64 图片转 data URI", parsed.Chat.messages[1].images != null &&
+                parsed.Chat.messages[1].images![0] == "data:image/png;base64,AAAA");
+            Assert("Anthropic 入站：max_tokens → num_predict", parsed.Chat.options != null &&
+                parsed.Chat.options!.ContainsKey("num_predict"));
+            var tools = parsed.Chat.tools as List<Object>;
+            Assert("Anthropic 入站：tools 转 OpenAI 风格", tools != null && tools.Count == 1 &&
+                JsonHelper.ToJson(tools).Contains("\"lookup\""));
+
+            var f1 = @"{""model"":""glm-5.4"",""message"":{""role"":""assistant"",""content"":""你""},""done"":false,""eval_count"":1,""prompt_eval_count"":10}";
+            var f2 = @"{""model"":""glm-5.4"",""message"":{""role"":""assistant"",""content"":""好""},""done"":false,""eval_count"":2,""prompt_eval_count"":10}";
+            var end = @"{""model"":""glm-5.4"",""message"":{""role"":""assistant"",""content"":""""},""done"":true,""done_reason"":""stop"",""eval_count"":5,""prompt_eval_count"":10}";
+            var sse = adapter.ToStreamEvents(new[] { f1, f2, end }, "glm-5.4");
+            Assert("Anthropic 入站：SSE message_start", sse.Contains("event: message_start") && sse.Contains("\"input_tokens\":10"));
+            Assert("Anthropic 入站：SSE 两次文本增量", sse.Split("\"type\":\"text_delta\"").Length - 1 == 2);
+            Assert("Anthropic 入站：SSE message_delta 用量", sse.Contains("\"output_tokens\":5"));
+            Assert("Anthropic 入站：SSE message_stop", sse.Contains("event: message_stop"));
+
+            var nonStream = adapter.ToResponse(end.Replace("\"content\":\"\"", "\"content\":\"你好\""), "glm-5.4");
+            Assert("Anthropic 入站：非流式文本与结束原因", nonStream.Contains("\"text\":\"你好\"") &&
+                nonStream.Contains("\"stop_reason\":\"end_turn\""));
+
+            var toolFrame = JsonHelper.ToJson(new Dictionary<String, Object?>
+            {
+                ["message"] = new Dictionary<String, Object?>
+                {
+                    ["role"] = "assistant",
+                    ["content"] = "",
+                    ["tool_calls"] = new List<Object?>
+                    {
+                        new Dictionary<String, Object?>
+                        {
+                            ["id"] = "call_1",
+                            ["type"] = "function",
+                            ["function"] = new Dictionary<String, Object?> { ["name"] = "get_weather", ["arguments"] = "{\"city\":\"上海\"}" },
+                        },
+                    },
+                },
+                ["done"] = true,
+                ["done_reason"] = "stop",
+                ["eval_count"] = 3,
+                ["prompt_eval_count"] = 8,
+            });
+            var toolResponse = adapter.ToResponse(toolFrame, "glm-5.4");
+            Assert("Anthropic 入站：tool_use 块与 stop_reason", toolResponse.Contains("\"type\":\"tool_use\"") &&
+                toolResponse.Contains("\"stop_reason\":\"tool_use\"") && toolResponse.Contains("上海"));
         }
 
         /// <summary>M6：Gemini SSE（data 行）经适配器翻译后，Ollama 帧含文本 / 用量 / 思考。</summary>

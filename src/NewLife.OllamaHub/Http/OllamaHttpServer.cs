@@ -28,6 +28,7 @@ public class OllamaHttpServer
 {
     private HubSettings _settings;
     private readonly UpstreamClient _upstream = new();
+    private readonly Core.AnthropicInboundAdapter _anthropicInbound = new();
     private DateTime _startedAt = DateTime.UtcNow;
     private ConfigWatcher? _watcher;
 
@@ -219,6 +220,8 @@ public class OllamaHttpServer
         // 实际打的是 /v1/chat/completions（真实 Ollama 同样支持），此前缺失导致 404。
         server.MapPost("/v1/chat/completions", HandleOpenAiChat);
         server.MapGet("/v1/models", HandleOpenAiModels);
+        // Anthropic Messages 兼容端点：Ollama 官方已支持 /v1/messages，Claude Code 等客户端按此协议接入。
+        server.MapPost("/v1/messages", HandleAnthropicMessages);
         server.MapGet("/api/status", HandleStatus);
         server.MapGet("/admin", HandleAdmin);
     }
@@ -616,6 +619,80 @@ public class OllamaHttpServer
         WriteJsonNoCharset(ctx, resp, HttpStatusCode.OK);
     }
 
+    /// <summary>
+    /// Anthropic Messages 兼容端点（Ollama 官方 2026 新增）。把请求翻译为内部 chat 链路，
+    /// 响应再翻译回 Anthropic JSON / SSE；各上游协议仍由 <see cref="UpstreamAdapterFactory"/> 处理。
+    /// </summary>
+    private void HandleAnthropicMessages(IHttpContext ctx)
+    {
+        String? modelId = null;
+        try
+        {
+            var rawBody = ReadBody(ctx);
+            var parsed = _anthropicInbound.Parse(rawBody);
+            var (model, provider) = ResolveRoute(parsed.Model);
+            modelId = model.Id;
+
+            // 真实 Ollama 原生支持 /v1/messages：原样透传，保留其 SSE 事件与工具块语义。
+            if (String.Equals(provider.ApiMode, "ollama", StringComparison.OrdinalIgnoreCase))
+            {
+                using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+                var upstream = _upstream.RelayAsync(provider, "/v1/messages", rawBody, cts.Token).GetAwaiter().GetResult();
+                UsageStats.Instance.RecordSuccess(model.Id, 0, 0);
+                SetDiagnosticHeaders(ctx, parsed.Model, model, provider, "ollama");
+                if (parsed.Stream) WriteSse(ctx, upstream);
+                else WriteRaw(ctx, upstream, HttpStatusCode.OK);
+                return;
+            }
+
+            var chat = parsed.Chat;
+            var storeKey = ReasoningCache.ComputeKey(chat.messages, chat.messages.Count);
+            if (model.Thinking && model.IncludeReasoningInRequest)
+                ReasoningCache.Inject(chat.messages);
+
+            var adapter = UpstreamAdapterFactory.Get(provider.ApiMode);
+            var oaReq = adapter.BuildRequest(chat, model, forceStream: true);
+            var acc = new OllamaStreamTranslator(model, forGenerate: false);
+            var frames = new StringBuilder();
+            var fallback = CallUpstreamStream(provider, model, oaReq, chunk => frames.Append(acc.Consume(chunk)).Append('\n'));
+
+            SetDiagnosticHeaders(ctx, parsed.Model, model, provider, provider.ApiMode);
+            if (fallback != null)
+            {
+                // 上游未用 SSE（少数网关）：转一次非流式帧再翻译，仍满足 Anthropic 响应形状。
+                var oaLike = adapter.ConvertNonStream(fallback, model);
+                var ollama = OpenAiAdapter.ToOllamaNdJson(oaLike, model);
+                var lastFrame = ollama.Split('\n').LastOrDefault(l => !String.IsNullOrWhiteSpace(l)) ?? "";
+                if (parsed.Stream) WriteSse(ctx, _anthropicInbound.ToStreamEvents(new[] { lastFrame }, parsed.Model));
+                else WriteRaw(ctx, _anthropicInbound.ToResponse(lastFrame, parsed.Model), HttpStatusCode.OK);
+                UsageStats.Instance.RecordSuccess(model.Id, 0, 0);
+                return;
+            }
+
+            if (parsed.Stream)
+            {
+                frames.Append(acc.Finalize(false)).Append('\n');
+                WriteSse(ctx, _anthropicInbound.ToStreamEvents(frames.ToString().Split('\n'), parsed.Model));
+            }
+            else
+            {
+                WriteRaw(ctx, _anthropicInbound.ToResponse(acc.Finalize(), parsed.Model), HttpStatusCode.OK);
+            }
+
+            var usage = acc.Usage;
+            UsageStats.Instance.RecordSuccess(model.Id, usage.Prompt, usage.Completion);
+            if (model.Thinking && model.IncludeReasoningInRequest)
+                ReasoningCache.Store(storeKey, acc.ThinkingText);
+        }
+        catch (Exception ex)
+        {
+            var status = ex is HubException he ? he.StatusCode : HttpStatusCode.InternalServerError;
+            if ((Int32)status is >= 400 and < 500) XTrace.WriteLine("[Anthropic] {0}", ex.Message);
+            else XTrace.WriteException(ex);
+            WriteAnthropicError(ctx, status, ex.Message);
+        }
+    }
+
     /// <summary>把 OpenAI chat 请求转换为 Ollama chat 请求形状（供适配器构造上游请求）。</summary>
     private static OllamaChatRequest ToOllamaRequest(OpenAiChatRequest req)
     {
@@ -829,6 +906,21 @@ public class OllamaHttpServer
     private static void WriteError(IHttpContext ctx, HttpStatusCode status, String message)
     {
         WriteRaw(ctx, JsonHelper.ToJson(new OllamaErrorResponse { error = message }), status);
+    }
+
+    /// <summary>写入 Anthropic 风格错误响应；Claude 系客户端只识别 type=error 结构。</summary>
+    private static void WriteAnthropicError(IHttpContext ctx, HttpStatusCode status, String message)
+    {
+        var error = new Dictionary<String, Object?>
+        {
+            ["type"] = "error",
+            ["error"] = new Dictionary<String, Object?>
+            {
+                ["type"] = status == HttpStatusCode.BadRequest ? "invalid_request_error" : "api_error",
+                ["message"] = message,
+            },
+        };
+        WriteRaw(ctx, JsonHelper.ToJson(error), status);
     }
 
     /// <summary>

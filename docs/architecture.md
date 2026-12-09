@@ -66,5 +66,7 @@ Visual Studio / VS Code  Copilot Chat
 | `POST /api/show` | 返回模型能力（`capabilities` 必须含 `tools`） | ✅ |
 | `POST /api/chat` | 对话补全（支持流式 NDJSON） | ✅ |
 | `POST /api/generate` | 文本生成（可选，便于 CLI/自测） | ◻️ |
+| `GET /v1/models` + `POST /v1/chat/completions` | OpenAI 兼容面（VS Copilot "Ollama" BYO 实际走这套） | ✅ |
+| `POST /v1/messages` | Anthropic Messages 兼容面（2026-12-09 新增，对齐 Ollama 官方新端点，供 Claude Code 等接入） | ◻️ |
 | `POST /api/embed` | 向量化（可选） | ◻️ |
 | 其余 `/api/pull` 等 | 返回桩响应 | ◻️ |

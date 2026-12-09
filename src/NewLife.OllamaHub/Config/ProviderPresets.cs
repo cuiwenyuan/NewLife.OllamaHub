@@ -31,11 +31,13 @@ public sealed class ProviderPreset
 /// <summary>
 /// 12 家国内/海外模型供应商的内置预设目录（含 GLM 双供应商 BigModel + Z.ai）。
 /// 决策来源：项目 2026-08-03 选定"首批 11 家全内置"，2026-08 增补 Z.ai 镜像 GLM 预设。列表与 <c>docs/providers.md</c> 保持一致。
-/// 2026-11-24 全量复核（11 天后再刷新）：新增 Qwen4-Max（阿里 11-16 正式版）、Gemini 4 Neon（Google 11-18）、
+/// 2026-11-24 全量复核：新增 Qwen4-Max（阿里 11-16 正式版）、Gemini 4 Neon（Google 11-18）、
 /// 腾讯 Hy4 Flash（11-16）、OpenAI GPT-6.2 Astra / Sol（11-17，经 OpenRouter）、Kimi K3.1 Pro 的两个托管渠道
-/// （硅基流动开放权重 Day-0 / 火山方舟 261024）；DeepSeek、Anthropic、智谱、Kimi 官方旗舰均无新正式版。
-/// 未写入：GLM-5.4（11-23 发布但官方明确"API 待安全评估后开放"）、Claude Opus 5.6 / Fable 5.5（仅泄露）、
-/// GLM-5.5 / Kimi K4 / Hy5（未发布）、qwen4-max-preview（11-25 下线）、豆包 Seedance 2.5（视频生成非 chat）。
+/// （硅基流动开放权重 Day-0 / 火山方舟 261024）；DeepSeek、Anthropic、Kimi 官方旗舰均无新正式版。
+/// 2026-12-09 复核：GLM-5.4 API 已于 12-02 正式开放（双通道 glm / zhipu 均补入）、Qwen4-35B-A3B 开源版
+/// 12-04 上线百炼 OpenAI 兼容端点，两者均写入。
+/// 未写入：Claude Opus 5.6 / Fable 5.5（仅泄露/灰度）、GLM-5.5 / Kimi K4 / Hy5 / GPT-6.3 / DeepSeek V5（未发布）、
+/// qwen4-max-preview（11-25 下线）、豆包 Seedance 2.5（视频生成非 chat）、Gemini Nano Banana 3（图像生成非 chat）。
 /// </summary>
 public static class ProviderPresets
 {
@@ -95,7 +97,9 @@ public static class ProviderPresets
             },
         });
 
-        // 2) 阿里通义千问（2026-11-24 刷新：Qwen4 系列首款 Qwen4-Max **正式版已于 2026-11-16 上线**，
+        // 2) 阿里通义千问（2026-12-09 刷新：Qwen4 系列新增开源版 qwen4-35b-a3b（12-04 百炼 API 上线，
+        //    35B 总参 / 3B 激活，1M 上下文，文本+图像+视频输入，思考常开）；旗舰 qwen4-max 不变。
+        //    Qwen4-Max **正式版已于 2026-11-16 上线**，
         //    模型 ID qwen4-max，运行于百炼（DashScope）OpenAI 兼容模式；预览版 qwen4-max-preview 仅 Token Plan
         //    且 2026-11-25 24:00 下线，故只写正式版。Qwen3.8 系列保留为上一代。）
         list.Add(new ProviderPreset
@@ -109,6 +113,8 @@ public static class ProviderPresets
                 // （reasoning_effort low/high/xhigh，默认 high，不传时按 high + thinking_budget 131072）。
                 // 输出上限：非思考 131072 / 思考 262144，此处取较保守的非思考档，避免客户端传超过上限导致 400。
                 M("qwen4-max", "通义千问 Qwen4 Max", "qwen", ctx: 1000000, max: 131072, vision: true, thinking: true),
+                // Qwen4-35B-A3B：开源版，非思考输出上限 128K / 思考 256K，取保守值 131072；思考默认开启。
+                M("qwen4-35b-a3b", "通义千问 Qwen4 35B A3B", "qwen", ctx: 1000000, max: 131072, vision: true, thinking: true),
                 M("qwen3.8-max", "通义千问 Qwen3.8 Max", "qwen", ctx: 1000000, max: 8192, vision: true),
                 M("qwen3.8-flash", "通义千问 Qwen3.8 Flash", "qwen", ctx: 1000000, max: 8192, vision: true),
                 M("qwen3.8-27b", "通义千问 Qwen3.8 27B", "qwen", ctx: 1000000, max: 8192, vision: true),
@@ -138,14 +144,12 @@ public static class ProviderPresets
             },
         });
 
-        // 4) 智谱 GLM（2026-12-01 复核：GLM-5.4 已于 2026-11-23 晚发布 —— 首个 Loop Transformer 架构旗舰，
-        //    750B 基座达 2~3T 级水平，原生视觉（文本/图像/视频/文件输入）+ "泛 Coding"（Code to Video/3D/Image），
-        //    1M 上下文 / 最大输出 128K，非高峰 200 tok/s（高峰 70~80）。**截至 12-01 API 仍未开放**
-        //    （官方口径"完成安全评估后开放"，仅 GLM Coding Plan 与 ZCode/Trae/WorkBuddy/Qoder 可用；
-        //    七牛云/CodeFast 等第三方已挂参考价，但非智谱官方 API，不作为写入依据）。
-        //    → 仍按"无线上端点不写入"原则暂不加入；**API 开放后补入**：
-        //      glm-5.4（ctx 1000000 / max 131072 / vision true）+ zhipu 通道 zhipu-glm-5.4（命名空间化）。
-        //    下一代 GLM-5.5（约 3T）预计 2026-12。）
+        // 4) 智谱 GLM（2026-12-09 复核：GLM-5.4 **API 已于 2026-12-02 正式上线**，双通道均已补入。
+        //    首个 Loop Transformer 架构旗舰，750B 基座达 2~3T 级水平，原生视觉（文本/图像/视频/文件输入）
+        //    + "泛 Coding"（Code to Video/3D/Image），1M 上下文 / 最大输出 128K，非高峰 200 tok/s。
+        //    协议：支持 OpenAI Chat Completion / Response 与 Anthropic Message；标准 API 默认开启保留式思考
+        //    （thinking.clear_thinking 默认 false），其余参数与 GLM-5.3 一致；价格与上代持平。
+        //    下一代 GLM-5.5（约 3T）尚未发布，不写入。）
         // BigModel 通道（open.bigmodel.cn）—— 默认 GLM 供应商，沿用历史 baseUrl 不破坏老配置。
         list.Add(new ProviderPreset
         {
@@ -154,6 +158,8 @@ public static class ProviderPresets
             BaseUrl = "https://open.bigmodel.cn/api/paas/v4",
             Models =
             {
+                // GLM-5.4：12-02 API 上线，1M 上下文 / 最大输出 128K，原生视觉 + 思考常开（保留式思考）。
+                M("glm-5.4", "GLM-5.4", "glm", ctx: 1000000, max: 131072, vision: true, thinking: true),
                 M("glm-5.3", "GLM-5.3", "glm", ctx: 1000000, max: 8192, vision: true),
                 M("glm-5.3-flash", "GLM-5.3 Flash", "glm", ctx: 1000000, max: 8192, vision: true, thinking: true),
                 M("glm-5.3-flashx", "GLM-5.3 FlashX", "glm", ctx: 1000000, max: 8192, vision: true),
@@ -169,8 +175,8 @@ public static class ProviderPresets
         //   - 模型 Id 用 zhipu-glm-5.3 等，避免与 glm 供应商的 glm-5.3 在 /api/tags 撞车；
         //   - upstreamModel 仍填真正上游名 glm-5.3，发给 Z.ai 的请求体 model 字段正确。
         // 用户可按需二选一，或两家都启用、在客户端各自选择。
-        // 待办：GLM-5.4 的 API 截至 2026-12-01 仍未开放（官方"安全评估后开放"）；开放后两通道需同时补
-        //       glm-5.4 与 zhipu-glm-5.4（保留命名空间化约定，规格：1M 上下文 / 最大输出 128K / 原生视觉）。
+        // 2026-12-09：GLM-5.4 API 已于 12-02 开放，两通道同步补入 glm-5.4 / zhipu-glm-5.4
+        //       （保留命名空间化约定；Z.ai 侧上游真名同为 glm-5.4，1M 上下文 / 最大输出 128K / 原生视觉）。
         list.Add(new ProviderPreset
         {
             Id = "zhipu",
@@ -178,6 +184,7 @@ public static class ProviderPresets
             BaseUrl = "https://api.z.ai/v1",
             Models =
             {
+                M("zhipu-glm-5.4", "GLM-5.4 (Z.ai)", "glm", ctx: 1000000, max: 131072, vision: true, thinking: true, upstreamModel: "glm-5.4"),
                 M("zhipu-glm-5.3", "GLM-5.3 (Z.ai)", "glm", ctx: 1000000, max: 8192, vision: true, upstreamModel: "glm-5.3"),
                 M("zhipu-glm-5.3-flash", "GLM-5.3 Flash (Z.ai)", "glm", ctx: 1000000, max: 8192, vision: true, thinking: true, upstreamModel: "glm-5.3-flash"),
                 M("zhipu-glm-5.3-flashx", "GLM-5.3 FlashX (Z.ai)", "glm", ctx: 1000000, max: 8192, vision: true, upstreamModel: "glm-5.3-flashx"),
