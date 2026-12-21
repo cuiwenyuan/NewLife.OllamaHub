@@ -128,7 +128,7 @@
   "models": [
     {
       "id": "deepseek-flash",
-      "displayName": "DeepSeek Flash (V4.1-1017)",
+      "displayName": "DeepSeek Flash (V4.1-1214)",
       "family": "deepseek",
       "provider": "deepseek",
       "contextLength": 1000000,
@@ -287,6 +287,17 @@
       "thinking": true
     },
     {
+      "id": "doubao-seed-2-2-turbo-261215",
+      "displayName": "Doubao Seed 2.2 Turbo (261215)",
+      "family": "doubao",
+      "provider": "volcengine",
+      "contextLength": 1024000,
+      "maxTokens": 262144,
+      "tools": true,
+      "vision": true,
+      "thinking": true
+    },
+    {
       "id": "doubao-seed-2-1-pro-260915",
       "displayName": "Doubao Seed 2.1 Pro (260915)",
       "family": "doubao",
@@ -349,6 +360,28 @@
       "tools": true
     },
     {
+      "id": "google/gemini-helium",
+      "displayName": "Gemini Helium (OpenRouter)",
+      "family": "openrouter",
+      "provider": "openrouter",
+      "contextLength": 1048576,
+      "maxTokens": 65536,
+      "tools": true,
+      "vision": true,
+      "thinking": true
+    },
+    {
+      "id": "openai/gpt-6.3-astra",
+      "displayName": "GPT-6.3 Astra",
+      "family": "openrouter",
+      "provider": "openrouter",
+      "contextLength": 1050000,
+      "maxTokens": 128000,
+      "tools": true,
+      "vision": true,
+      "thinking": true
+    },
+    {
       "id": "openai/gpt-6.2-astra",
       "displayName": "GPT-6.2 Astra",
       "family": "openrouter",
@@ -397,6 +430,17 @@
       "maxTokens": 128000,
       "tools": true,
       "vision": true
+    },
+    {
+      "id": "gemini-helium",
+      "displayName": "Gemini Helium",
+      "family": "gemini",
+      "provider": "gemini",
+      "contextLength": 1048576,
+      "maxTokens": 65536,
+      "tools": true,
+      "vision": true,
+      "thinking": true
     },
     {
       "id": "gemini-4-neon",

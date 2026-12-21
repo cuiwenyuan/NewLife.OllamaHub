@@ -65,7 +65,27 @@ namespace NewLife.OllamaHub.Diagnostics
             e.LastUsedUtc = DateTime.UtcNow;
         }
 
-        /// <summary>当前统计快照（模型 Id → 条目）。</summary>
-        public IReadOnlyDictionary<String, Entry> Snapshot() => new Dictionary<String, Entry>(_entries);
+        /// <summary>
+        /// 当前统计快照（模型 Id → 条目）（B-8）。逐条复制出不可变值，
+        /// 不再把内部共享的 Entry 引用直接交给调用方，避免并发读写时 LastError/LastUsed 撕裂。
+        /// </summary>
+        public IReadOnlyDictionary<String, Entry> Snapshot()
+        {
+            var snap = new Dictionary<String, Entry>(_entries.Count);
+            foreach (var kv in _entries)
+            {
+                var e = kv.Value;
+                snap[kv.Key] = new Entry
+                {
+                    Requests = System.Threading.Interlocked.Read(ref e.Requests),
+                    Errors = System.Threading.Interlocked.Read(ref e.Errors),
+                    PromptTokens = System.Threading.Interlocked.Read(ref e.PromptTokens),
+                    CompletionTokens = System.Threading.Interlocked.Read(ref e.CompletionTokens),
+                    LastError = e.LastError,
+                    LastUsedUtc = e.LastUsedUtc,
+                };
+            }
+            return snap;
+        }
     }
 }

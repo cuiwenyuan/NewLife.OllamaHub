@@ -27,6 +27,14 @@ public class ModelRegistry
     public IDictionary<String, ProviderOptions> Providers { get; private set; } =
         new Dictionary<String, ProviderOptions>(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// 模型 Id 索引（P-5）。原 GetModel 用 List.Find 线性扫描，每个请求都要遍历 100+ 模型；
+    /// 改为 Load/热重载时一次性建 O(1) 字典。模型 Id 大小写敏感（与真实 Ollama 一致），用 Ordinal。
+    /// 重复 Id 时保留首个（与 List.Find 的"取第一个匹配"语义一致）。
+    /// </summary>
+    private IDictionary<String, ModelOptions> _modelIndex =
+        new Dictionary<String, ModelOptions>(StringComparer.Ordinal);
+
     /// <summary>从程序目录下的 settings.json 加载配置。</summary>
     public void Load() => Load(Path.Combine(AppContext.BaseDirectory, "settings.json"));
 
@@ -42,12 +50,24 @@ public class ModelRegistry
 
         try
         {
-            var json = File.ReadAllText(file);
-            var s = JsonHelper.ToJsonEntity<HubSettings>(json);
-            if (s == null) return;
+            // B-5：编辑器保存常"先截断再写入"，去抖回调可能恰好读到半截 JSON。
+            // 短暂重试几次，避免本次变更因一次坏读而永久停在旧配置（除非真的连续失败）。
+            var s = ReadWithRetry(file);
+            if (s == null)
+            {
+                XTrace.WriteLine("settings.json 读取/解析失败（已重试），保留旧配置：{0}", file);
+                return;
+            }
 
             Settings = s;
             s.Normalize(); // 确保 Url 由 host/port 派生（缺省空串时）
+
+            // P-5：重建模型索引与供应商字典（热重载同样走这里，索引随之刷新）
+            var index = new Dictionary<String, ModelOptions>(StringComparer.Ordinal);
+            foreach (var m in s.Models)
+                if (!String.IsNullOrEmpty(m.Id) && !index.ContainsKey(m.Id)) index[m.Id] = m;
+            _modelIndex = index;
+
             Providers = new Dictionary<String, ProviderOptions>(StringComparer.OrdinalIgnoreCase);
             foreach (var p in s.Providers)
                 if (!String.IsNullOrEmpty(p.Id)) Providers[p.Id] = p;
@@ -79,6 +99,37 @@ public class ModelRegistry
         }
     }
 
+    /// <summary>
+    /// 带短重试的配置读取（B-5）。文件被编辑器"截断→写入"时，中途可能读到不完整 JSON；
+    /// 解析失败或读异常时隔 120ms 重试，共 4 次，避免单次坏读导致热重载永久停在旧配置。
+    /// </summary>
+    private static HubSettings? ReadWithRetry(String file)
+    {
+        for (var attempt = 0; attempt < 4; attempt++)
+        {
+            try
+            {
+                var json = File.ReadAllText(file);
+                if (!String.IsNullOrWhiteSpace(json))
+                {
+                    var s = JsonHelper.ToJsonEntity<HubSettings>(json);
+                    if (s != null) return s;
+                }
+            }
+            catch (IOException)
+            {
+                // 文件被占用（写入中），稍后重试
+            }
+            catch (Exception ex)
+            {
+                // JSON 格式错误（半截内容），稍后重试
+                XTrace.WriteLine("settings.json 第 {0} 次读取失败：{1}", attempt + 1, ex.Message);
+            }
+            if (attempt < 3) System.Threading.Thread.Sleep(120);
+        }
+        return null;
+    }
+
     /// <summary>按 Id 查询供应商。</summary>
     /// <param name="id">供应商 Id（不区分大小写）。</param>
     /// <returns>命中返回供应商，否则 null。</returns>
@@ -91,9 +142,9 @@ public class ModelRegistry
     public ProviderOptions? GetProvider(ModelOptions model) =>
         model == null ? null : GetProvider(model.Provider ?? model.OwnedBy);
 
-    /// <summary>按 Id 查询模型。</summary>
+    /// <summary>按 Id 查询模型（P-5：走 O(1) 索引，不再线性扫描）。</summary>
     /// <param name="id">模型 Id。</param>
     /// <returns>命中返回模型，否则 null。</returns>
     public ModelOptions? GetModel(String? id) =>
-        id != null ? Settings.Models.Find(m => m.Id == id) : null;
+        id != null && _modelIndex.TryGetValue(id, out var m) ? m : null;
 }

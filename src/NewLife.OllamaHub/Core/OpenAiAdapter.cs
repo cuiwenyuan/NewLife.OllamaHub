@@ -555,6 +555,12 @@ public sealed class OpenAiAccumulator
     /// <summary>截至当前累积的推理文本（P0-1 多轮缓存用）。</summary>
     public String ReasoningText => _reasoning.ToString();
 
+    /// <summary>截至当前累积的正文文本（/v1/completions 非流式聚合用）。</summary>
+    public String ContentText => _content.ToString();
+
+    /// <summary>当前结束原因（/v1/completions 非流式聚合用）。</summary>
+    public String FinishReason => _finishReason;
+
     /// <summary>截至当前的累计提示 token（供 UsageStats 埋点）。</summary>
     public Int64 PromptTokens => _promptTokens;
 

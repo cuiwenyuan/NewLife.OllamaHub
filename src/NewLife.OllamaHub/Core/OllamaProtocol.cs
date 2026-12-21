@@ -96,7 +96,13 @@ public class OllamaShowResponse
     /// <summary>示例对话（留空数组）。</summary>
     public Object[] messages { get; set; } = System.Array.Empty<Object>();
 
-    /// <summary>许可证（留空）。</summary>
+    /// <summary>
+    /// 许可证列表（Ollama v0.40.21 新增，多许可模型可返回多项，如 ["MIT"]）。
+    /// 新客户端应优先读取本字段；本代理无真实模型权重，默认空数组。
+    /// </summary>
+    public String[] licenses { get; set; } = System.Array.Empty<String>();
+
+    /// <summary>许可证（Ollama v0.40.21 起标记 deprecated，保留以兼容旧客户端，新客户端请读 <see cref="licenses"/>）。</summary>
     public String license { get; set; } = "";
 }
 

@@ -21,6 +21,8 @@ public sealed class OllamaStreamTranslator
 {
     private readonly ModelOptions _model;
     private readonly Boolean _forGenerate;
+    // P-6：一次回答内所有帧的 created_at 相同，构造时算一次即可，避免每块一次时间格式化+字符串分配
+    private readonly String _createdAt = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ");
     private readonly StringBuilder _content = new();
     private readonly StringBuilder _thinking = new();
     private readonly List<Dictionary<String, Object?>> _toolCalls = new();
@@ -116,7 +118,7 @@ public sealed class OllamaStreamTranslator
     /// <summary>构造 Ollama 帧；流式帧只放当前增量，结束帧可按调用方选择放完整内容。</summary>
     private String BuildFrame(Boolean done, String content, String thinking)
     {
-        var created = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ");
+        var created = _createdAt;
 
         if (_forGenerate)
         {

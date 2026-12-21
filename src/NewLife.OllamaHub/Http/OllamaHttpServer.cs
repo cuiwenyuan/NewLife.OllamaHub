@@ -35,6 +35,18 @@ public class OllamaHttpServer
     /// <summary>重建监听套接字时的重入锁，避免文件变更去抖回调与 Stop 并发。</summary>
     private readonly Object _reloadLock = new();
 
+    /// <summary>
+    /// /api/tags 聚合用的短超时 HttpClient（静态复用，避免高频轮询时反复建连导致 socket 耗尽）。
+    /// 超时固定 3 秒：真实 Ollama 未启动/不可达时快速跳过，不拖垮主流程。
+    /// </summary>
+    private static readonly HttpClient _tagsHttp = new(new SocketsHttpHandler
+    {
+        PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+    })
+    {
+        Timeout = TimeSpan.FromSeconds(3),
+    };
+
     /// <summary>本地 HTTP 监听（明文，本机用）。null 表示未启用或启动失败。</summary>
     private BoundListener? _local;
 
@@ -66,6 +78,10 @@ public class OllamaHttpServer
     {
         // 防御：确保两个监听节点非空、端口有效（无 settings.json 时取默认）
         _settings.Normalize();
+
+        // uptime 起点只在服务启动时设置一次（B-3）：不能放在 StartListener，
+        // 否则每次热重载重建监听都会把运行时间清零。
+        _startedAt = DateTime.UtcNow;
 
         // 先起监听，再挂热重载监视（避免监视器先于服务就绪触发无意义回调）
         _local = StartListener(_settings.Local, "http", null);
@@ -157,7 +173,6 @@ public class OllamaHttpServer
         };
 
         server.Start();
-        _startedAt = DateTime.UtcNow;
         XTrace.WriteLine("NewLife.OllamaHub {1} 已启动，监听 {0}", opts.ResolveUrl(scheme), scheme == "https" ? "HTTPS" : "HTTP");
         return bound;
     }
@@ -219,6 +234,8 @@ public class OllamaHttpServer
         // OpenAI 兼容端点：VS/GitHub Copilot 的 "Ollama" BYO 提供商底层用 OpenAI 客户端，
         // 实际打的是 /v1/chat/completions（真实 Ollama 同样支持），此前缺失导致 404。
         server.MapPost("/v1/chat/completions", HandleOpenAiChat);
+        // OpenAI 旧式补全端点：对齐 Ollama v0.40.20 新增的 OpenAI 兼容 completion 端点（/v1/completions）。
+        server.MapPost("/v1/completions", HandleOpenAiCompletions);
         server.MapGet("/v1/models", HandleOpenAiModels);
         // Anthropic Messages 兼容端点：Ollama 官方已支持 /v1/messages，Claude Code 等客户端按此协议接入。
         server.MapPost("/v1/messages", HandleAnthropicMessages);
@@ -303,9 +320,9 @@ public class OllamaHttpServer
             try
             {
                 // 短超时拉一次真实 Ollama 标签；HttpServer 处理委托是同步签名，此处同步阻塞。
-                // 用专用短超时 HttpClient（不复用 UpstreamClient 的无限超时实例），避免上游挂死时拖垮 /api/tags。
-                using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
-                var json = http.GetStringAsync(baseUrl + "/api/tags").GetAwaiter().GetResult();
+                // 复用静态短超时 HttpClient（P-2）：/api/tags 是 Copilot 高频轮询端点，
+                // 每次 new HttpClient 会不断建立/销毁连接池，易耗尽 socket（TIME_WAIT）。
+                var json = _tagsHttp.GetStringAsync(baseUrl + "/api/tags").GetAwaiter().GetResult();
                 var tags = JsonHelper.ToJsonEntity<OllamaTagsResponse>(json);
                 if (tags?.models == null) continue;
                 foreach (var t in tags.models)
@@ -407,7 +424,12 @@ public class OllamaHttpServer
             var oaReq = adapter.BuildRequest(req, model, forceStream: true);
             var acc = new OllamaStreamTranslator(model, forGenerate: false);
             var frames = new StringBuilder();
-            var fallback = CallUpstreamStream(provider, model, oaReq, chunk => frames.Append(acc.Consume(chunk)).Append('\n'));
+            var fallback = CallUpstreamStream(provider, model, oaReq, chunk =>
+            {
+                var frame = acc.Consume(chunk);
+                // P-4：非流式只累积内容（acc 内部已完成），不拼接中间帧——最终只回 acc.Finalize()
+                if (req.stream) frames.Append(frame).Append('\n');
+            });
             if (fallback != null)
             {
                 UsageStats.Instance.RecordSuccess(model.Id, 0, 0);
@@ -449,7 +471,9 @@ public class OllamaHttpServer
         String? modelId = null;
         try
         {
-            var greq = JsonHelper.ToJsonEntity<OllamaGenerateRequest>(ReadBody(ctx))
+            // 请求体只读一次：解析与透传共用同一份文本，避免二次 ReadBody（Packet 游标语义因实现而异）
+            var rawBody = ReadBody(ctx);
+            var greq = JsonHelper.ToJsonEntity<OllamaGenerateRequest>(rawBody)
                        ?? throw HubException.BadRequest("请求体无法解析为 Ollama generate 请求");
             var (model, provider) = ResolveRoute(greq.model);
             modelId = model.Id;
@@ -458,21 +482,27 @@ public class OllamaHttpServer
             var chat = new OllamaChatRequest { model = greq.model, stream = greq.stream, options = greq.options };
             chat.messages.Add(new OllamaMessage { role = "user", content = greq.prompt });
 
-            // 真实 Ollama 透传
+            // 真实 Ollama 透传：必须转发到上游 /api/generate（generate 请求体含 prompt、无 messages），
+            // 绝不能走 CallUpstreamRaw → /api/chat，否则上游因缺少 messages 返回 400。
             if (String.Equals(provider.ApiMode, "ollama", StringComparison.OrdinalIgnoreCase))
             {
-            var upstream = CallUpstreamRaw(provider, ReadBody(ctx));
-            UsageStats.Instance.RecordSuccess(model.Id, 0, 0);
-            SetDiagnosticHeaders(ctx, greq.model, model, provider, "ollama");
-            WriteRaw(ctx, upstream, HttpStatusCode.OK);
-            return;
+                var upstream = CallUpstreamGenerateRaw(provider, rawBody);
+                UsageStats.Instance.RecordSuccess(model.Id, 0, 0);
+                SetDiagnosticHeaders(ctx, greq.model, model, provider, "ollama");
+                WriteRaw(ctx, upstream, HttpStatusCode.OK);
+                return;
             }
 
             var adapter = UpstreamAdapterFactory.Get(provider.ApiMode);
             var oaReq = adapter.BuildRequest(chat, model, forceStream: true);
             var acc = new OllamaStreamTranslator(model, forGenerate: true);
             var frames = new StringBuilder();
-            var fallback = CallUpstreamStream(provider, model, oaReq, chunk => frames.Append(acc.Consume(chunk)).Append('\n'));
+            var fallback = CallUpstreamStream(provider, model, oaReq, chunk =>
+            {
+                var frame = acc.Consume(chunk);
+                // P-4：非流式只累积内容，不拼接中间帧（最终只回 acc.Finalize()）
+                if (chat.stream) frames.Append(frame).Append('\n');
+            });
             if (fallback != null)
             {
             UsageStats.Instance.RecordSuccess(model.Id, 0, 0);
@@ -523,11 +553,14 @@ public class OllamaHttpServer
             if (String.Equals(provider.ApiMode, "ollama", StringComparison.OrdinalIgnoreCase))
             {
                 using var cts = new System.Threading.CancellationTokenSource(TimeSpan.FromMinutes(5));
-                var upstream = _upstream.RelayAsync(provider, "/v1/chat/completions", rawBody, cts.Token)
+                var upstream = _upstream.RelayAsync(provider, OllamaPassthroughPath(OllamaPassthrough.OpenAiChat), rawBody, cts.Token)
                                       .GetAwaiter().GetResult();
                 UsageStats.Instance.RecordSuccess(model.Id, 0, 0);
                 SetDiagnosticHeaders(ctx, requestedModel, model, provider, "ollama");
-                WriteSse(ctx, upstream);
+                // B-6：stream:false 时上游返回单个 JSON，按 application/json 写出；
+                // 只有 stream:true 才用 SSE Content-Type（与 /v1/messages 透传一致）。
+                if (req.stream) WriteSse(ctx, upstream);
+                else WriteRaw(ctx, upstream, HttpStatusCode.OK);
                 return;
             }
 
@@ -546,6 +579,8 @@ public class OllamaHttpServer
             var acc = new OpenAiAccumulator(model);
             // P0-1：累积推理内容用于多轮缓存（流式逐块抽取 reasoning_content）
             var reasoning = new StringBuilder();
+            // 仅推理模型且需要回传推理时才做抽取；绝大多数非思考模型完全跳过这段解析。
+            var needReasoning = model.Thinking && model.IncludeReasoningInRequest;
             var fallback = CallUpstreamStream(provider, model, oaReq, chunk =>
             {
                 // 各适配器已将上游响应归一化为 OpenAI 形状 SSE 块，直接中继给 OpenAI 客户端即可
@@ -554,14 +589,18 @@ public class OllamaHttpServer
                 else
                     acc.Consume(chunk);
 
-                // 抽取推理内容增量（解析失败忽略，不阻断主流）
-                try
+                // 只在"流式 + 需要推理缓存"时解析：流式分支未走 acc.Consume，必须在此抽取；
+                // 非流式分支 acc.Consume 已解析同一块并累积 reasoning_content，用它即可，避免每块二次反序列化。
+                if (needReasoning && req.stream)
                 {
-                    var c = JsonHelper.ToJsonEntity<OpenAiChunk>(chunk);
-                    var rc = c?.choices != null && c.choices.Count > 0 ? c.choices[0].delta?.reasoning_content : null;
-                    if (!String.IsNullOrEmpty(rc)) reasoning.Append(rc);
+                    try
+                    {
+                        var c = JsonHelper.ToJsonEntity<OpenAiChunk>(chunk);
+                        var rc = c?.choices != null && c.choices.Count > 0 ? c.choices[0].delta?.reasoning_content : null;
+                        if (!String.IsNullOrEmpty(rc)) reasoning.Append(rc);
+                    }
+                    catch { /* 单块解析失败不影响主流程 */ }
                 }
-                catch { /* 单块解析失败不影响主流程 */ }
             });
 
             if (fallback != null)
@@ -583,8 +622,7 @@ public class OllamaHttpServer
             {
                 // 非流式：把累积的 OpenAI 块聚合成单个响应 JSON
                 var single = acc.BuildSingle();
-                // 非流式路径推理由累加器捕获
-                if (reasoning.Length == 0) reasoning.Append(acc.ReasoningText);
+                // 非流式推理由累加器在 Consume 时捕获，无需二次解析
                 SetDiagnosticHeaders(ctx, requestedModel, model, provider, provider.ApiMode);
                 WriteRaw(ctx, single, HttpStatusCode.OK);
             }
@@ -592,8 +630,110 @@ public class OllamaHttpServer
             UsageStats.Instance.RecordSuccess(model.Id, acc.PromptTokens, acc.CompletionTokens);
 
             // P0-1：缓存本次推理，供后续多轮重注入，保持推理连贯
-            if (model.Thinking && model.IncludeReasoningInRequest)
-                ReasoningCache.Store(storeKey, reasoning.ToString());
+            // 流式取逐块抽取的 reasoning；非流式取累加器已累积的 ReasoningText。
+            if (needReasoning)
+            {
+                var text = req.stream ? reasoning.ToString() : acc.ReasoningText;
+                ReasoningCache.Store(storeKey, text);
+            }
+        }
+        catch (Exception ex)
+        {
+            if (modelId != null) UsageStats.Instance.RecordError(modelId, ex.Message);
+            WriteException(ctx, ex);
+        }
+    }
+
+    /// <summary>
+    /// OpenAI 旧式文本补全端点 <c>/v1/completions</c>（对齐 Ollama v0.40.20 新增的 OpenAI 兼容 completion 端点）。
+    /// 把 prompt 转写为单轮聊天请求复用上游链路，响应翻译为 <c>text_completion</c>（非流式单 JSON / 流式 SSE + [DONE]）。
+    /// </summary>
+    private void HandleOpenAiCompletions(IHttpContext ctx)
+    {
+        String? modelId = null;
+        String? requestedModel = null;
+        try
+        {
+            var rawBody = ReadBody(ctx);
+            var creq = JsonHelper.ToJsonEntity<OpenAiCompletionRequest>(rawBody)
+                       ?? throw HubException.BadRequest("请求体无法解析为 OpenAI completion 请求");
+            requestedModel = creq.model;
+            var (model, provider) = ResolveRoute(creq.model);
+            modelId = model.Id;
+
+            // 真实 Ollama 透传：v0.40.20+ 原生支持 /v1/completions（旧版本 Ollama 会回 404，由上游原样返回）
+            if (String.Equals(provider.ApiMode, "ollama", StringComparison.OrdinalIgnoreCase))
+            {
+                using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+                var upstream = _upstream.RelayAsync(provider, OllamaPassthroughPath(OllamaPassthrough.OpenAiCompletion), rawBody, cts.Token)
+                                      .GetAwaiter().GetResult();
+                UsageStats.Instance.RecordSuccess(model.Id, 0, 0);
+                SetDiagnosticHeaders(ctx, requestedModel, model, provider, "ollama");
+                if (creq.stream) WriteSse(ctx, upstream);
+                else WriteRaw(ctx, upstream, HttpStatusCode.OK);
+                return;
+            }
+
+            var chat = OpenAiCompletionAdapter.ToChatRequest(creq);
+            var adapter = UpstreamAdapterFactory.Get(provider.ApiMode);
+            var oaReq = adapter.BuildRequest(chat, model, forceStream: true);
+
+            var completionId = "cmpl-" + Guid.NewGuid().ToString("N")[..24];
+            var created = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            var sse = new StringBuilder();
+            var acc = new OpenAiAccumulator(model);
+
+            var fallback = CallUpstreamStream(provider, model, oaReq, chunk =>
+            {
+                if (creq.stream)
+                {
+                    var line = OpenAiCompletionAdapter.FromChunk(chunk, completionId, created, requestedModel!);
+                    if (line != null) sse.Append("data: ").Append(line).Append("\n\n");
+                }
+                else
+                {
+                    acc.Consume(chunk);
+                }
+            });
+
+            if (fallback != null)
+            {
+                // 上游未用 SSE（少数网关）：ConvertNonStream 产物是 OpenAI chat 形状单 JSON，取正文/结束原因/用量转成补全响应
+                var chatResp = JsonHelper.ToJsonEntity<OpenAiChatResponse>(fallback);
+                var choice = chatResp?.choices != null && chatResp.choices.Count > 0 ? chatResp.choices[0] : null;
+                var content = choice?.message?.content ?? "";
+                var finish = choice?.finish_reason;
+                var promptTokens = chatResp?.usage?.prompt_tokens ?? 0;
+                var completionTokens = chatResp?.usage?.completion_tokens ?? 0;
+
+                SetDiagnosticHeaders(ctx, requestedModel, model, provider, provider.ApiMode);
+                if (creq.stream)
+                {
+                    var body = new StringBuilder();
+                    body.Append("data: ").Append(OpenAiCompletionAdapter.ChunkJson(completionId, created, requestedModel!, content, finish)).Append("\n\n");
+                    body.Append("data: [DONE]\n\n");
+                    WriteSse(ctx, body.ToString());
+                }
+                else
+                {
+                    WriteRaw(ctx, OpenAiCompletionAdapter.BuildResponse(completionId, created, requestedModel!, content, finish, promptTokens, completionTokens), HttpStatusCode.OK);
+                }
+                UsageStats.Instance.RecordSuccess(model.Id, promptTokens, completionTokens);
+                return;
+            }
+
+            SetDiagnosticHeaders(ctx, requestedModel, model, provider, provider.ApiMode);
+            if (creq.stream)
+            {
+                sse.Append("data: [DONE]\n\n");
+                WriteSse(ctx, sse.ToString());
+            }
+            else
+            {
+                WriteRaw(ctx, OpenAiCompletionAdapter.BuildResponse(completionId, created, requestedModel!, acc.ContentText, acc.FinishReason, acc.PromptTokens, acc.CompletionTokens), HttpStatusCode.OK);
+            }
+            // 流式未聚合 token（与 /v1/chat/completions 一致记 0），非流式取累加器统计
+            UsageStats.Instance.RecordSuccess(model.Id, acc.PromptTokens, acc.CompletionTokens);
         }
         catch (Exception ex)
         {
@@ -637,7 +777,7 @@ public class OllamaHttpServer
             if (String.Equals(provider.ApiMode, "ollama", StringComparison.OrdinalIgnoreCase))
             {
                 using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(5));
-                var upstream = _upstream.RelayAsync(provider, "/v1/messages", rawBody, cts.Token).GetAwaiter().GetResult();
+                var upstream = _upstream.RelayAsync(provider, OllamaPassthroughPath(OllamaPassthrough.Messages), rawBody, cts.Token).GetAwaiter().GetResult();
                 UsageStats.Instance.RecordSuccess(model.Id, 0, 0);
                 SetDiagnosticHeaders(ctx, parsed.Model, model, provider, "ollama");
                 if (parsed.Stream) WriteSse(ctx, upstream);
@@ -654,7 +794,12 @@ public class OllamaHttpServer
             var oaReq = adapter.BuildRequest(chat, model, forceStream: true);
             var acc = new OllamaStreamTranslator(model, forGenerate: false);
             var frames = new StringBuilder();
-            var fallback = CallUpstreamStream(provider, model, oaReq, chunk => frames.Append(acc.Consume(chunk)).Append('\n'));
+            var fallback = CallUpstreamStream(provider, model, oaReq, chunk =>
+            {
+                var frame = acc.Consume(chunk);
+                // P-4：非流式只累积内容，不拼接中间帧（ToResponse 用 acc.Finalize()）
+                if (parsed.Stream) frames.Append(frame).Append('\n');
+            });
 
             SetDiagnosticHeaders(ctx, parsed.Model, model, provider, provider.ApiMode);
             if (fallback != null)
@@ -856,6 +1001,17 @@ public class OllamaHttpServer
         return _upstream.ChatAsync(provider, new ModelOptions(), rawBody, cts.Token).GetAwaiter().GetResult();
     }
 
+    /// <summary>
+    /// 真实 Ollama /api/generate 透传：原样把 generate 请求体转发给上游 /api/generate。
+    /// 与 <see cref="CallUpstreamRaw"/> 的区别仅在相对路径（generate vs chat），
+    /// 故复用通用的 <see cref="UpstreamClient.RelayAsync"/>（原始路径中继，不做协议转换）。
+    /// </summary>
+    private String CallUpstreamGenerateRaw(ProviderOptions provider, String rawBody)
+    {
+        using var cts = new System.Threading.CancellationTokenSource(TimeSpan.FromMinutes(5));
+        return _upstream.RelayAsync(provider, OllamaPassthroughPath(OllamaPassthrough.Generate), rawBody, cts.Token).GetAwaiter().GetResult();
+    }
+
     /// <summary>按异常类型映射 HTTP 状态码并写出错误响应。</summary>
     private static void WriteException(IHttpContext ctx, Exception ex)
     {
@@ -871,6 +1027,23 @@ public class OllamaHttpServer
 
         WriteError(ctx, status, ex.Message);
     }
+
+    /// <summary>真实 Ollama 透传目标类型（路径选择的唯一事实源，便于自检覆盖 HTTP 层盲区）。</summary>
+    internal enum OllamaPassthrough { Chat, Generate, OpenAiChat, OpenAiCompletion, Messages }
+
+    /// <summary>
+    /// 按透传类型返回上游相对路径（纯函数，可单测）。
+    /// 守护 B-1（generate 必须走 /api/generate，绝不能误用 /api/chat）与 B-6 的路径分流。
+    /// </summary>
+    internal static String OllamaPassthroughPath(OllamaPassthrough kind) => kind switch
+    {
+        OllamaPassthrough.Chat => "/api/chat",
+        OllamaPassthrough.Generate => "/api/generate",
+        OllamaPassthrough.OpenAiChat => "/v1/chat/completions",
+        OllamaPassthrough.OpenAiCompletion => "/v1/completions",
+        OllamaPassthrough.Messages => "/v1/messages",
+        _ => "/api/chat",
+    };
 
     /// <summary>读取请求体文本（UTF-8）。</summary>
     private static String ReadBody(IHttpContext ctx)

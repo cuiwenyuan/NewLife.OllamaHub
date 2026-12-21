@@ -53,7 +53,9 @@ public static class ToolSchemaSanitizer
                 if (k.StartsWith("x-", StringComparison.OrdinalIgnoreCase)) continue; // 厂商扩展键
 
                 var val = dict[key];
-                if (val == null) { outDict[k] = ""; continue; }
+                // B-7：保留原始 null 语义（此前改成空串会改变 schema：null ≠ ""）。
+                // JsonHelper 默认 nullValue=true 会正常序列化为 "key":null，是合法 JSON。
+                if (val == null) { outDict[k] = null!; continue; }
 
                 // parameters 必须存在且为对象，并补 type=object，否则上游参数校验可能失败
                 if (String.Equals(k, "parameters", StringComparison.OrdinalIgnoreCase) && val is System.Collections.IDictionary)

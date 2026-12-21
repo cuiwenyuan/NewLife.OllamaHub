@@ -8,6 +8,7 @@ using NewLife.Log;
 using NewLife.OllamaHub.Config;
 using NewLife.OllamaHub.Core;
 using NewLife.OllamaHub.Diagnostics;
+using NewLife.OllamaHub.Http;
 using NewLife.OllamaHub.Security;
 using NewLife.Serialization;
 
@@ -92,6 +93,12 @@ namespace NewLife.OllamaHub.Commands
 
             // ---- 2026-12-09：Ollama 官方新增 Anthropic Messages 兼容端点的入站翻译 ----
             CheckAnthropicInbound();
+
+            // ---- 2026-12-21：模型与协议复核（licenses / stop_reason 新枚举 / /v1/completions）----
+            CheckProtocol20261221();
+
+            // ---- 2026-12-21：代码审查修复项（HTTP 层盲区 + 配置路径） ----
+            CheckReviewFixes();
 
             XTrace.WriteLine("===== SelfTest 完成：通过 {0}，失败 {1} =====", _pass, _fail);
             return _fail;
@@ -579,12 +586,12 @@ namespace NewLife.OllamaHub.Commands
                 ["glm"]        = new[] { "glm-5.4", "glm-5.3", "glm-5.3-flash", "glm-5.3-flashx" },
                 ["zhipu"]      = new[] { "zhipu-glm-5.4", "zhipu-glm-5.3", "zhipu-glm-5.3-flash", "zhipu-glm-5.3-flashx" },
                 ["siliconflow"]= new[] { "deepseek-ai/DeepSeek-V4-Flash-0731", "zhipuai/GLM-5.3", "moonshotai/Kimi-K3.1-Pro" },
-                ["volcengine"] = new[] { "doubao-seed-2-1-pro-260915", "doubao-seed-2-1-lite-260915", "doubao-seed-evolving", "kimi-k3-1-pro-261024" },
+                ["volcengine"] = new[] { "doubao-seed-2-2-turbo-261215", "doubao-seed-2-1-pro-260915", "doubao-seed-2-1-lite-260915", "doubao-seed-evolving", "kimi-k3-1-pro-261024" },
                 ["hunyuan"]    = new[] { "hy3", "hy4", "hy4-flash" },
                 ["modelscope"] = new[] { "Qwen/Qwen3.8-27B", "deepseek-ai/DeepSeek-V4.1-Flash-1017" },
-                ["openrouter"] = new[] { "openai/gpt-6.2-astra", "openai/gpt-6.2-sol", "openai/gpt-6-astra", "anthropic/claude-fable-5.2", "google/gemini-4-neon", "google/gemini-4-hydrogen", "tencent/hy4-flash" },
+                ["openrouter"] = new[] { "openai/gpt-6.3-astra", "google/gemini-helium", "openai/gpt-6.2-astra", "openai/gpt-6.2-sol", "openai/gpt-6-astra", "anthropic/claude-fable-5.2", "google/gemini-4-neon", "google/gemini-4-hydrogen", "tencent/hy4-flash" },
                 ["anthropic"]  = new[] { "claude-fable-5-2", "claude-opus-5-5" },
-                ["gemini"]     = new[] { "gemini-4-neon", "gemini-4-hydrogen", "gemini-4-carbon" },
+                ["gemini"]     = new[] { "gemini-helium", "gemini-4-neon", "gemini-4-hydrogen", "gemini-4-carbon" },
             };
 
             // 预建 (providerId -> 模型 Id 集合)
@@ -854,6 +861,70 @@ namespace NewLife.OllamaHub.Commands
             var toolResponse = adapter.ToResponse(toolFrame, "glm-5.4");
             Assert("Anthropic 入站：tool_use 块与 stop_reason", toolResponse.Contains("\"type\":\"tool_use\"") &&
                 toolResponse.Contains("\"stop_reason\":\"tool_use\"") && toolResponse.Contains("上海"));
+        }
+
+        /// <summary>2026-12-21：协议侧更新——Ollama /api/show licenses 字段、Anthropic stop_reason 新枚举、OpenAI 旧式 /v1/completions 入站翻译。</summary>
+        private static void CheckProtocol20261221()
+        {
+            // 1) /api/show：Ollama v0.40.21 新增 licenses 数组（旧 license 字段保留兼容，已标 deprecated）
+            var show = new OllamaShowResponse();
+            Assert("show：licenses 默认空数组（v0.40.21）", show.licenses != null && show.licenses.Length == 0);
+            var showJson = JsonHelper.ToJson(show);
+            Assert("show：响应 JSON 含 licenses 字段", showJson.Contains("\"licenses\""));
+
+            // 2) Anthropic Messages：stop_reason 新枚举（refusal / pause_turn / model_context_window_exceeded）
+            var inbound = new AnthropicInboundAdapter();
+            String StopOf(String doneReason)
+            {
+                var frame = JsonHelper.ToJson(new Dictionary<String, Object?>
+                {
+                    ["message"] = new Dictionary<String, Object?> { ["role"] = "assistant", ["content"] = "x" },
+                    ["done"] = true,
+                    ["done_reason"] = doneReason,
+                    ["eval_count"] = 1,
+                    ["prompt_eval_count"] = 1,
+                });
+                return inbound.ToResponse(frame, "m1");
+            }
+            Assert("Anthropic 入站：stop_reason=refusal 直通", StopOf("refusal").Contains("\"stop_reason\":\"refusal\""));
+            Assert("Anthropic 入站：stop_reason=content_filter → refusal", StopOf("content_filter").Contains("\"stop_reason\":\"refusal\""));
+            Assert("Anthropic 入站：stop_reason=pause_turn 直通", StopOf("pause_turn").Contains("\"stop_reason\":\"pause_turn\""));
+            Assert("Anthropic 入站：stop_reason=model_context_window_exceeded 直通", StopOf("model_context_window_exceeded").Contains("\"stop_reason\":\"model_context_window_exceeded\""));
+            Assert("Anthropic 入站：流式 message_start 的 stop_reason 可为 null",
+                inbound.ToStreamEvents(new[] { "{\"message\":{\"content\":\"x\"},\"done\":true}" }, "m1").Contains("\"stop_reason\":null"));
+
+            // 3) OpenAI 旧式补全端点 /v1/completions（对齐 Ollama v0.40.20）
+            Assert("透传路径：completions → /v1/completions",
+                OllamaHttpServer.OllamaPassthroughPath(OllamaHttpServer.OllamaPassthrough.OpenAiCompletion) == "/v1/completions");
+
+            var creq = new OpenAiCompletionRequest
+            {
+                model = "m1",
+                prompt = "Hello",
+                stream = true,
+                temperature = 0.2,
+                top_p = 0.9,
+                max_tokens = 64,
+            };
+            var chat = OpenAiCompletionAdapter.ToChatRequest(creq);
+            Assert("completions 请求：prompt 转单条 user 消息", chat.messages.Count == 1 && chat.messages[0].role == "user" && chat.messages[0].content == "Hello");
+            Assert("completions 请求：model/stream 透传", chat.model == "m1" && chat.stream);
+            Assert("completions 请求：采样参数进 options", chat.options != null && chat.options.ContainsKey("temperature") && chat.options.ContainsKey("top_p") && chat.options.ContainsKey("max_tokens"));
+            Assert("completions 请求：prompt 数组取首项", OpenAiCompletionAdapter.ExtractPrompt(new List<Object> { "first", "second" }) == "first");
+
+            var chatChunk = "{\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"m1\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"Hi\"},\"finish_reason\":null}]}";
+            var line = OpenAiCompletionAdapter.FromChunk(chatChunk, "cmpl-x", 1700000000, "m1");
+            Assert("completions 流式：块转为 text_completion", line != null && line.Contains("\"object\":\"text_completion\"") && line.Contains("\"text\":\"Hi\"") && line.Contains("\"finish_reason\":null"));
+            Assert("completions 流式：空 delta 且无结束原因不产帧",
+                OpenAiCompletionAdapter.FromChunk("{\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\"},\"finish_reason\":null}]}", "cmpl-x", 1, "m1") == null);
+            var endLine = OpenAiCompletionAdapter.FromChunk("{\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"length\"}]}", "cmpl-x", 1, "m1");
+            Assert("completions 流式：结束块带 finish_reason=length", endLine != null && endLine.Contains("\"finish_reason\":\"length\""));
+
+            var completion = OpenAiCompletionAdapter.BuildResponse("cmpl-x", 1700000000, "m1", "Hello world", "stop", 3, 2);
+            Assert("completions 非流式：text_completion 结构与用量",
+                completion.Contains("\"object\":\"text_completion\"") && completion.Contains("\"text\":\"Hello world\"") &&
+                completion.Contains("\"finish_reason\":\"stop\"") && completion.Contains("\"prompt_tokens\":3") &&
+                completion.Contains("\"completion_tokens\":2") && completion.Contains("\"total_tokens\":5"));
         }
 
         /// <summary>M6：Gemini SSE（data 行）经适配器翻译后，Ollama 帧含文本 / 用量 / 思考。</summary>
@@ -1206,6 +1277,52 @@ namespace NewLife.OllamaHub.Commands
             {
                 Directory.Delete(dir, true);
             }
+        }
+
+        /// <summary>
+        /// 2026-12-21 代码审查修复项的回归断言：HTTP 透传路径、日志脱敏、工具 schema null 保留等。
+        /// 这些原本是 self-test 的盲区（此前只测纯函数、不覆盖 HTTP 层决策逻辑）。
+        /// </summary>
+        private static void CheckReviewFixes()
+        {
+            // B-1：generate 透传必须命中 /api/generate，绝不能误用 /api/chat
+            var pGen = OllamaHttpServer.OllamaPassthroughPath(OllamaHttpServer.OllamaPassthrough.Generate);
+            Assert("透传路径：generate → /api/generate（B-1）", pGen == "/api/generate");
+            Assert("透传路径：generate 不是 /api/chat（B-1）", pGen != "/api/chat");
+            Assert("透传路径：chat → /api/chat", OllamaHttpServer.OllamaPassthroughPath(OllamaHttpServer.OllamaPassthrough.Chat) == "/api/chat");
+            Assert("透传路径：openai chat → /v1/chat/completions",
+                OllamaHttpServer.OllamaPassthroughPath(OllamaHttpServer.OllamaPassthrough.OpenAiChat) == "/v1/chat/completions");
+            Assert("透传路径：messages → /v1/messages",
+                OllamaHttpServer.OllamaPassthroughPath(OllamaHttpServer.OllamaPassthrough.Messages) == "/v1/messages");
+
+            // B-2：URL 日志脱敏——常见敏感查询参数不得原样出现在日志
+            Assert("脱敏：key 参数被打码（B-2）",
+                UpstreamClient.SanitizeUrl("https://x/v1/chat?key=sk-abc123&foo=1") == "https://x/v1/chat?key=***&foo=1");
+            Assert("脱敏：api_key/access_token 被打码（B-2）",
+                UpstreamClient.SanitizeUrl("https://x/v1?api_key=AAA&access_token=BBB&n=2") == "https://x/v1?api_key=***&access_token=***&n=2");
+            Assert("脱敏：无查询串的 URL 原样返回",
+                UpstreamClient.SanitizeUrl("https://x/v1/chat") == "https://x/v1/chat");
+            Assert("脱敏：非敏感参数保持原值",
+                !UpstreamClient.SanitizeUrl("https://x/v1?key=s&alt=sse").Contains("s&alt"));
+
+            // B-2：Gemini 请求 URL 不再携带 API Key（改由 header 传递）
+            var gemini = UpstreamAdapterFactory.Get("gemini");
+            var gurl = gemini.GetRequestUrl(
+                new ProviderOptions { BaseUrl = "https://generativelanguage.googleapis.com/v1beta", ApiKey = "SECRET_KEY_XYZ" },
+                new ModelOptions { Id = "gemini-test", UpstreamModel = "gemini-4-neon" });
+            Assert("Gemini URL 不含密钥（B-2）", !gurl.Contains("SECRET_KEY_XYZ"));
+            Assert("Gemini URL 不含 key= 查询参数（B-2）", !gurl.Contains("key="));
+
+            // B-7：工具 schema 清洗保留 null 语义（不再把 null 改成空串）
+            var nullSchema = new Dictionary<String, Object?>
+            {
+                ["type"] = "object",
+                ["nullableField"] = null,
+                ["$schema"] = "http://json-schema.org/draft-07/schema#", // 应被剥离
+            };
+            var cleanedNull = ToolSchemaSanitizer.Sanitize(nullSchema) as Dictionary<String, Object>;
+            Assert("schema 清洗：剥离 $schema", cleanedNull != null && !cleanedNull.ContainsKey("$schema"));
+            Assert("schema 清洗：保留 null 字段（B-7）", cleanedNull != null && cleanedNull.ContainsKey("nullableField") && cleanedNull["nullableField"] == null);
         }
 
         private static void Assert(String name, Boolean ok)        {

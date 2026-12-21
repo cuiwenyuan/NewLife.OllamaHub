@@ -68,7 +68,7 @@ public class UpstreamClient
             req.Headers.TryAddWithoutValidation(h.Key, h.Value);
         }
 
-        XTrace.WriteLine("→ 上游 {0} {1}", provider.Id, url);
+        XTrace.WriteLine("→ 上游 {0} {1}", provider.Id, SanitizeUrl(url));
 
         HttpResponseMessage resp;
         String body;
@@ -151,7 +151,7 @@ public class UpstreamClient
             req.Headers.TryAddWithoutValidation(h.Key, h.Value);
         }
 
-        XTrace.WriteLine("→ 上游 {0} {1} (stream, mode={2})", provider.Id, url, provider.ApiMode);
+        XTrace.WriteLine("→ 上游 {0} {1} (stream, mode={2})", provider.Id, SanitizeUrl(url), provider.ApiMode);
 
         HttpResponseMessage resp;
         try
@@ -181,7 +181,9 @@ public class UpstreamClient
 
             // 逐块读取上游响应，由各适配器把自家 SSE 块翻译成 OpenAI 形状喂给 onChunk（翻译器消费）。
             // 返回 null 表示已按 SSE 发帧；返回非 null 表示上游回单 JSON，由调用方降级为非流式。
-            return await Task.Run(() => adapter!.ReadStream(resp, onChunk, cancellationToken), cancellationToken).ConfigureAwait(false);
+            // P-3：ReadStream 内部是同步 ReadLine，外层也是同步 .GetAwaiter().GetResult()；
+            // 直接同步调用即可，Task.Run 只会多一次线程池调度、并无异步收益。
+            return adapter!.ReadStream(resp, onChunk, cancellationToken);
         }
     }
 
@@ -216,7 +218,7 @@ public class UpstreamClient
             req.Headers.TryAddWithoutValidation(h.Key, h.Value);
         }
 
-        XTrace.WriteLine("→ 上游(透传) {0} {1}", provider.Id, url);
+        XTrace.WriteLine("→ 上游(透传) {0} {1}", provider.Id, SanitizeUrl(url));
 
         HttpResponseMessage resp;
         try
@@ -243,5 +245,35 @@ public class UpstreamClient
             }
             return body;
         }
+    }
+
+    /// <summary>
+    /// 脱敏 URL 中的敏感查询参数（key / api_key / apikey / token / access_token），供日志输出。
+    /// 纵深防御：即便某个适配器或用户自定义 BaseUrl 仍把密钥拼进 URL，也不会被原样写进日志。
+    /// </summary>
+    internal static String SanitizeUrl(String url)
+    {
+        if (String.IsNullOrEmpty(url)) return url;
+        var q = url.IndexOf('?');
+        if (q < 0) return url;
+
+        var head = url.Substring(0, q);
+        var query = url.Substring(q + 1);
+        var parts = query.Split('&');
+        for (var i = 0; i < parts.Length; i++)
+        {
+            var eq = parts[i].IndexOf('=');
+            if (eq <= 0) continue;
+            var name = parts[i].Substring(0, eq);
+            if (name.Equals("key", StringComparison.OrdinalIgnoreCase) ||
+                name.Equals("api_key", StringComparison.OrdinalIgnoreCase) ||
+                name.Equals("apikey", StringComparison.OrdinalIgnoreCase) ||
+                name.Equals("token", StringComparison.OrdinalIgnoreCase) ||
+                name.Equals("access_token", StringComparison.OrdinalIgnoreCase))
+            {
+                parts[i] = name + "=***";
+            }
+        }
+        return head + "?" + String.Join("&", parts);
     }
 }

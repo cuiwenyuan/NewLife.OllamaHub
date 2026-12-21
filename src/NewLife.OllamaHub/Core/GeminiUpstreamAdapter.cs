@@ -123,14 +123,17 @@ public sealed class GeminiUpstreamAdapter : IUpstreamAdapter
     public String GetRequestUrl(ProviderOptions provider, ModelOptions model)
     {
         var baseUrl = (provider.BaseUrl ?? "").TrimEnd('/');
-        var apiKey = SecretProtector.Resolve(provider) ?? "";
-        return $"{baseUrl}/models/{model.UpstreamModelName}:streamGenerateContent?alt=sse&key={apiKey}";
+        // 安全：API Key 不进 URL（URL 会被 XTrace 原样记录到日志/控制台造成泄露）。
+        // 改由 ApplyAuth 通过 x-goog-api-key 请求头传递，Google API 同时支持 header 鉴权。
+        return $"{baseUrl}/models/{model.UpstreamModelName}:streamGenerateContent?alt=sse";
     }
 
     /// <inheritdoc/>
     public void ApplyAuth(HttpRequestMessage req, ProviderOptions provider, String apiKey)
     {
-        // Gemini 用 URL 查询参数里的 key 鉴权，无需 Authorization 头
+        // Gemini 支持 x-goog-api-key 请求头鉴权；用 header 而非 URL 查询参数，避免密钥落到日志。
+        if (!String.IsNullOrEmpty(apiKey))
+            req.Headers.TryAddWithoutValidation("x-goog-api-key", apiKey);
     }
 
     /// <inheritdoc/>

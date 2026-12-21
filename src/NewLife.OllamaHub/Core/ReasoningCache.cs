@@ -23,13 +23,15 @@ public static class ReasoningCache
     private sealed class Entry
     {
         public String Reasoning = "";
-        public Int64 Last;
+        /// <summary>写入序号：淘汰时校验，避免出队的旧序号把刚更新的同名键删掉（B-4）。</summary>
+        public Int64 Version;
     }
 
     private static readonly ConcurrentDictionary<String, Entry> _cache = new();
-    private static readonly ConcurrentQueue<String> _order = new();
+    /// <summary>写入顺序队列（键 + 写入版本），用于近似 LRU 淘汰。</summary>
+    private static readonly ConcurrentQueue<(String Key, Int64 Version)> _order = new();
     private const Int32 Cap = 256;
-    private static Int64 _tick;
+    private static Int64 _version;
 
     /// <summary>计算消息前缀指纹（仅取 role:content，忽略 thinking/tool_calls）。</summary>
     /// <param name="msgs">消息列表。</param>
@@ -78,12 +80,21 @@ public static class ReasoningCache
     {
         if (String.IsNullOrEmpty(key) || String.IsNullOrEmpty(reasoning)) return;
 
-        _cache[key] = new Entry { Reasoning = reasoning, Last = ++_tick };
-        _order.Enqueue(key);
+        // B-4：每个键带写入版本。同一键重复 Store 时旧序号仍留在 _order 队列里，
+        // 淘汰时必须校验"队首键对应的当前条目版本 <= 出队版本"，否则会误删刚写入的新值。
+        var version = System.Threading.Interlocked.Increment(ref _version);
+        _cache[key] = new Entry { Reasoning = reasoning, Version = version };
+        _order.Enqueue((key, version));
 
-        // 近似 LRU：超出上限时淘汰最早写入的键；队列本身也限长，避免无限增长
+        // 近似 LRU：超出上限时淘汰最早写入的条目。
+        // 队列可能比缓存大（含被覆盖的旧版本），故先裁队列再按缓存容量淘汰。
         while (_order.Count > Cap * 2 && _order.TryDequeue(out _)) { }
         while (_cache.Count > Cap && _order.TryDequeue(out var old))
-            _cache.TryRemove(old, out _);
+        {
+            // 仅当缓存中该键仍是"出队的这个版本或更早"时才删除；
+            // 若已被更新（版本更大），说明是重复入队的陈旧序号，跳过。
+            if (_cache.TryGetValue(old.Key, out var e) && e.Version <= old.Version)
+                _cache.TryRemove(old.Key, out _);
+        }
     }
 }

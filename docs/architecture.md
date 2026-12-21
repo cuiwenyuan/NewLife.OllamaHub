@@ -63,10 +63,11 @@ Visual Studio / VS Code  Copilot Chat
 | 端点 | 作用 | 是否必须 |
 |---|---|---|
 | `GET /api/tags` | 列出模型（Copilot 据此显示可选模型） | ✅ |
-| `POST /api/show` | 返回模型能力（`capabilities` 必须含 `tools`） | ✅ |
+| `POST /api/show` | 返回模型能力（`capabilities` 必须含 `tools`；v0.40.21 起同时输出 `licenses` 数组，`license` 保留兼容） | ✅ |
 | `POST /api/chat` | 对话补全（支持流式 NDJSON） | ✅ |
 | `POST /api/generate` | 文本生成（可选，便于 CLI/自测） | ◻️ |
 | `GET /v1/models` + `POST /v1/chat/completions` | OpenAI 兼容面（VS Copilot "Ollama" BYO 实际走这套） | ✅ |
-| `POST /v1/messages` | Anthropic Messages 兼容面（2026-12-09 新增，对齐 Ollama 官方新端点，供 Claude Code 等接入） | ◻️ |
+| `POST /v1/completions` | OpenAI 旧式文本补全兼容面（2026-12-21 新增，对齐 Ollama v0.40.20 新增端点） | ◻️ |
+| `POST /v1/messages` | Anthropic Messages 兼容面（2026-12-09 新增，对齐 Ollama 官方新端点，供 Claude Code 等接入；stop_reason 支持可空与 pause_turn/refusal/model_context_window_exceeded） | ◻️ |
 | `POST /api/embed` | 向量化（可选） | ◻️ |
 | 其余 `/api/pull` 等 | 返回桩响应 | ◻️ |

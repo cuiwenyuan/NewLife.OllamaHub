@@ -36,8 +36,11 @@ public sealed class ProviderPreset
 /// （硅基流动开放权重 Day-0 / 火山方舟 261024）；DeepSeek、Anthropic、Kimi 官方旗舰均无新正式版。
 /// 2026-12-09 复核：GLM-5.4 API 已于 12-02 正式开放（双通道 glm / zhipu 均补入）、Qwen4-35B-A3B 开源版
 /// 12-04 上线百炼 OpenAI 兼容端点，两者均写入。
-/// 未写入：Claude Opus 5.6 / Fable 5.5（仅泄露/灰度）、GLM-5.5 / Kimi K4 / Hy5 / GPT-6.3 / DeepSeek V5（未发布）、
-/// qwen4-max-preview（11-25 下线）、豆包 Seedance 2.5（视频生成非 chat）、Gemini Nano Banana 3（图像生成非 chat）。
+/// 2026-12-21 复核：GPT-6.3 Astra（12-11，经 OpenRouter）、Gemini Helium（12-18/19，gemini 与 OpenRouter 双通道）、
+/// Doubao Seed 2.2 Turbo（12-15，火山方舟）上线，均已写入；deepseek-flash 自 12-14 起指向 V4.1-Flash-1214（模型名不变）。
+/// 未写入：Claude Opus 5.6 / Sonnet 5.6（仅泄露/灰度）、GLM-5.5 / Kimi K4 / Hy5 / Gemini 4 Krypton / DeepSeek V5（未发布）、
+/// Claude Mythos 5.2（与 Fable 5.2 同模型的安全验证变体）、qwen4-max-preview（已下线）、豆包 Seedance 2.5 / 2.6（视频生成非 chat）、
+/// Gemini Nano Banana 3 / Lyria 4（图像 / 音乐生成非 chat）、Gemini Decision 2（Decisions API，非 chat）。
 /// </summary>
 public static class ProviderPresets
 {
@@ -81,7 +84,9 @@ public static class ProviderPresets
         // 1) DeepSeek（2026-11 复核：官方现行两个规范名不变 —— deepseek-flash（= V4.1-Flash-1017，原生多模态+可切换思考）
         //    与 deepseek-v4-pro（V4-Pro-0813 旗舰，纯文本深度推理）。11-13 官方新开放的是工具能力（web search / read_url /
         //    文件输入 / OCR / ASR / TTS），模型名与端点未变，故模型列表无需调整。
-        //    旧 chat/reasoner 已于 2026-07-24 停止；deepseek-v4-flash / -vision-exp 仍被接受但已路由到 V4.1-Flash，不再写入预设。）
+        //    旧 chat/reasoner 已于 2026-07-24 停止；deepseek-v4-flash / -vision-exp 仍被接受但已路由到 V4.1-Flash，不再写入预设。
+        //    2026-12-21 复核：12-14 官方日志 deepseek-flash 升级到 V4.1-Flash-1214（模型名 / 调用方式 / 价格不变，
+        //    新增并行工具调用与 Computer Use），deepseek-v4-pro 无变化；同时兼容 OpenAI 与 Anthropic 格式。）
         list.Add(new ProviderPreset
         {
             Id = "deepseek",
@@ -90,7 +95,8 @@ public static class ProviderPresets
             Models =
             {
                 // 规范名 deepseek-flash：1M 上下文 / 384K 输出，原生视觉理解，思考默认可开关（思考时 temperature 无效）。
-                M("deepseek-flash", "DeepSeek Flash (V4.1-1017)", "deepseek", ctx: 1000000, max: 384000, vision: true, thinking: true),
+                // 12-14 起默认指向 V4.1-Flash-1214（Id 与价格不变）。
+                M("deepseek-flash", "DeepSeek Flash (V4.1-1214)", "deepseek", ctx: 1000000, max: 384000, vision: true, thinking: true),
                 // 旗舰 deepseek-v4-pro：1M 上下文 / 384K 输出，纯文本（不支持图片），思考默认可开关。
                 M("deepseek-v4-pro", "DeepSeek V4 Pro", "deepseek", ctx: 1000000, max: 384000, thinking: true,
                   drop: new() { "temperature", "top_p" }),
@@ -124,8 +130,8 @@ public static class ProviderPresets
         });
 
         // 3) Moonshot Kimi（2026-11-24 复核：旗舰仍是 K3.1 系列 kimi-k3.1-pro / -highspeed（10-24 发布，11-05 开放权重），
-        //    K4 尚未发布。注意 K2 系列生命周期：2026-10-31 起对新账号关闭，官方计划 2026-12 底整体下线，
-        //    故 kimi-k2.7-code / kimi-k2.6 仅对老账号有效，新用户请直接用 K3.1 / K3。）
+        //    K4 尚未发布。注意 K2 系列生命周期：2026-10-31 起对新账号关闭，官方已确认 2026-12-31 整体下线，
+        //    故 kimi-k2.7-code / kimi-k2.6 仅对老账号有效，新用户请直接用 K3.1 / K3；下线后本两行应删除。）
         list.Add(new ProviderPreset
         {
             Id = "kimi",
@@ -225,6 +231,8 @@ public static class ProviderPresets
         //      新发 doubao-seedance-2-5-flash-261115，属**视频生成**模型，不走 chat 端点，故不写入。
         //    - 202610：上架月之暗面 kimi-k3-1-pro-261024（Kimi K3.1 Pro 托管版，深度思考），本表已收录。
         //    - 豆包对话线仍是 2.1 pro/lite（1024K / 256K）。
+        //    2026-12-21 复核：12-15 上架 doubao-seed-2-2-turbo-261215（1M 上下文 / 256K 输出，文本+图像+视频+音频输入，
+        //    思考强度引入新默认档位）；同批 doubao-seedance-2-6-261215 为视频生成模型（不写入）。
         list.Add(new ProviderPreset
         {
             Id = "volcengine",
@@ -232,6 +240,8 @@ public static class ProviderPresets
             BaseUrl = "https://ark.cn-beijing.volces.com/api/v3",
             Models =
             {
+                // 12-15 新发：2.2 Turbo，1M 上下文 / 256K 输出，文本+图像+视频+音频输入，思考常开。
+                M("doubao-seed-2-2-turbo-261215", "Doubao Seed 2.2 Turbo (261215)", "volcengine", ctx: 1024000, max: 262144, vision: true, thinking: true),
                 M("doubao-seed-2-1-pro-260915", "Doubao Seed 2.1 Pro (260915)", "volcengine", ctx: 1024000, max: 262144, vision: true, thinking: true),
                 M("doubao-seed-2-1-lite-260915", "Doubao Seed 2.1 Lite (260915)", "volcengine", ctx: 1024000, max: 262144, vision: true, thinking: true),
                 M("doubao-seed-2-1-pro-260628", "Doubao Seed 2.1 Pro", "volcengine", ctx: 256000, max: 262144, vision: true, thinking: true),
@@ -287,6 +297,9 @@ public static class ProviderPresets
         //    - Google Gemini 4 Neon（11-18，取代 app 侧 Argon）
         //    - 腾讯 Hy4 Flash（11-16）
         //    旧代 gpt-6-astra / gpt-5.6 / claude-opus-5 / gemini-3.8-flash 仍在线，保留供对比与回退。
+        //    2026-12-21 复核：新增 openai/gpt-6.3-astra（12-11，1.05M 上下文 / 128K 输出，$8/$40，推理强度
+        //    low/medium/high/xhigh/max，支持 Chat Completions 与 Responses，原生音视频输入）与 google/gemini-helium（12-18/19）。
+        //    Claude Mythos 5.2 与 Fable 5.2 为同一模型（Cyber Verification Program 安全验证组织变体），不单独写入。
         list.Add(new ProviderPreset
         {
             Id = "openrouter",
@@ -294,6 +307,10 @@ public static class ProviderPresets
             BaseUrl = "https://openrouter.ai/api/v1",
             Models =
             {
+                // GPT-6.3 Astra：1.05M 上下文 / 128K 输出，推理强度五档，视觉（图像）+ 音频/视频原生输入。
+                M("openai/gpt-6.3-astra", "GPT-6.3 Astra", "openrouter", ctx: 1050000, max: 128000, vision: true, thinking: true),
+                // Gemini Helium（12-18/19）：Hydrogen 继任者，1M 统一上下文 / 默认输出 65,536，thinking 五档。
+                M("google/gemini-helium", "Gemini Helium", "openrouter", ctx: 1048576, max: 65536, vision: true, thinking: true),
                 // GPT-6.2 系列：Astra $8/$40（比 GPT-6 Astra 降 20%），Sol $2/$10。
                 M("openai/gpt-6.2-astra", "GPT-6.2 Astra", "openrouter", ctx: 1050000, max: 128000, vision: true),
                 M("openai/gpt-6.2-sol", "GPT-6.2 Sol", "openrouter", ctx: 1050000, max: 128000),
@@ -313,7 +330,9 @@ public static class ProviderPresets
 
         // 10) Anthropic Claude（ApiMode=anthropic；2026-11-24 复核：最新正式版仍是 **Fable 5.2（11-09，$8/$40）**，
         //     Opus 5.5 / Sonnet 5.5 / Haiku 5.5 分别于 9-22 / 9-28 / 10-7 发布。传闻中的 Opus 5.6 与 Fable 5.5
-        //     截至 11-24 均无官方 model ID、无模型卡，属泄露阶段 → 不写入。）
+        //     截至 11-24 均无官方 model ID、无模型卡，属泄露阶段 → 不写入。
+        //     2026-12-21 复核：Opus 5.6 / Sonnet 5.6 仍无官方 model ID；Claude Mythos 5.2 与 Fable 5.2 同模型
+        //     （面向通过 Cyber Verification Program 安全验证组织的变体），不额外写入。）
         list.Add(new ProviderPreset
         {
             Id = "anthropic",
@@ -339,6 +358,10 @@ public static class ProviderPresets
         //     定价变化：Carbon / Argon 首发价 $2/$10 只到 2026-11-30，12-01 起统一 $4/$20（Neon 与 Hydrogen 不涨价）。
         //     Argon 在 Gemini App 侧已被 Neon 取代（API 仍可用），故保留但排后。
         //     Hydrogen（11-12）仍是日常低成本的默认执行模型，$1.50/$7.50，有免费额度。
+        //     2026-12-21 复核：新增 gemini-helium（12-18/19，Hydrogen 的直接继任者，名称去掉 "4"）：1M 统一上下文，
+        //     默认输出 65,536（长解码可到 1M），$1.50/$7.50，thinking 五档 minimal/low/medium/high(默认)/xhigh，
+        //     输入支持文本/图像/音频/视频/Office 文档，无显式缓存；Hydrogen 保留。另 2027-01-12 起 Gemini 4 缓存写入
+        //     收 1.25× 基础输入价（可用 cache_control.mode=off 关闭），属未来计费变更，本库不受影响。
         list.Add(new ProviderPreset
         {
             Id = "gemini",
@@ -347,6 +370,7 @@ public static class ProviderPresets
             ApiMode = "gemini",
             Models =
             {
+                M("gemini-helium", "Gemini Helium", "gemini", ctx: 1048576, max: 65536, vision: true, thinking: true),
                 M("gemini-4-neon", "Gemini 4 Neon", "gemini", ctx: 1048576, max: 65536, vision: true, thinking: true),
                 M("gemini-4-hydrogen", "Gemini 4 Hydrogen", "gemini", ctx: 1048576, max: 65536, vision: true, thinking: true),
                 M("gemini-4-carbon", "Gemini 4 Carbon", "gemini", ctx: 1048576, max: 32768, vision: true, thinking: true),

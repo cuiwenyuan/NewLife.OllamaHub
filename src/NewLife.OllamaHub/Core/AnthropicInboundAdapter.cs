@@ -243,6 +243,13 @@ public sealed class AnthropicInboundAdapter
         return acc.DoneReason switch
         {
             "length" => "max_tokens",
+            "max_tokens" => "max_tokens",
+            // Anthropic Messages 2026 年新增枚举：refusal / pause_turn / model_context_window_exceeded。
+            // 上游 OpenAI 风格的 content_filter 归一到 refusal；其余同名直通。
+            "content_filter" => "refusal",
+            "refusal" => "refusal",
+            "pause_turn" => "pause_turn",
+            "model_context_window_exceeded" => "model_context_window_exceeded",
             _ => "end_turn",
         };
     }

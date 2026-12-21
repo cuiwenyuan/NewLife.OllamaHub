@@ -35,6 +35,20 @@
 - **生命周期标注**：Gemini `gemini-4-argon` 官方弃用，12-15 起 Gemini Developer API 自动路由至 Carbon（$4/$20）；未写入的传闻模型：Claude Opus 5.6 / Sonnet 5.6、Gemini 4 Krypton、GPT-6.3、DeepSeek V5、GLM-5.5、Grok 4.8、Gemini Nano Banana 3（图像生成）。
 - 防漂移断言新增 3 条、入站协议断言新增 16 条，self-test **324 → 343，双框架 343/0 全绿**；样例配置 `settings.sample.json` 24→27、`settings.newmodels.json` 56→59、`settings.qwen-kimi-glm.json` 16→18。
 
+### 模型与协议：2026-12-21 复核
+
+- **新增可调用模型（4 个）**：`openai/gpt-6.3-astra`（OpenAI 12-11，经 OpenRouter，1.05M 上下文 / 128K 输出，$8/$40，推理强度 low/medium/high/xhigh/max，支持 Chat Completions 与 Responses，原生音视频输入）、`gemini-helium` 与 `google/gemini-helium`（Google 12-18/19，Hydrogen 直接继任者，名称去掉 "4"，1M 统一上下文 / 默认输出 65,536，长解码可到 1M，$1.50/$7.50，thinking 五档 minimal/low/medium/high(默认)/xhigh，输入含文本/图像/音频/视频/Office 文档，无显式缓存）、`doubao-seed-2-2-turbo-261215`（火山方舟 12-15，1M 上下文 / 256K 输出，文本+图像+视频+音频输入）。
+- **版本跟踪**：DeepSeek 12-14 起 `deepseek-flash` 指向 V4.1-Flash-1214（模型名 / 调用方式 / 价格不变，新增并行工具调用与 Computer Use），预设 Id 不变、显示名更新为 `DeepSeek Flash (V4.1-1214)`；Kimi K2 系列确认 **2026-12-31 整体下线**（届时删除预设中的 `kimi-k2.7-code` / `kimi-k2.6`）；Claude Opus/Sonnet 5.6、GLM-5.5、Kimi K4、Hy5、Gemini 4 Krypton、DeepSeek V5 均未发布；Claude Mythos 5.2 与 Fable 5.2 为同一模型（Cyber Verification Program 安全验证组织变体），不另行收录；Gemini 4 缓存写入自 2027-01-12 起收 1.25× 基础输入价（本库不处理缓存，不受影响）。
+- **新增入站端点 `POST /v1/completions`**：对齐 Ollama v0.40.20 新增的 OpenAI 兼容 completion 端点。`prompt`（字符串，数组取首项）转写为单轮聊天请求，响应翻译为 `text_completion`（非流式单 JSON 含 usage / 流式 SSE + `data: [DONE]`），支持 `temperature` / `top_p` / `max_tokens`；`apiMode=ollama` 原样透传上游 `/v1/completions`（需本机 Ollama ≥ v0.40.20）。新增 `Core/OpenAiCompletionAdapter.cs`。
+- **`/api/show` 补 `licenses` 字段**：Ollama v0.40.21 新增 `licenses` 数组并将 `license` 标为 deprecated；响应现同时输出两者以兼容新旧客户端。
+- **Anthropic Messages `stop_reason` 对齐新枚举**：支持可空及 `pause_turn` / `refusal` / `model_context_window_exceeded`（上游 `content_filter` 归一为 `refusal`）。
+- 防漂移断言新增 4 条（新模型各一）、协议/端点断言新增 16 条，self-test **356 → 380，双框架 380/0 全绿**；样例配置 `settings.sample.json` 27→31、`settings.newmodels.json` 59→63。
+
+### 代码审查修复（2026-12-21）
+
+- 代码审查发现 14 项（6 性能 + 8 Bug）：generate 透传误走 `/api/chat`、URL 日志未脱敏、Gemini API Key 拼在 URL、`/api/health` uptime 起点错误、`/v1/chat/completions` 非流式响应误用 SSE Content-Type、`/v1/messages` 非流式拼接中间帧、`/api/tags` 每次新建 HttpClient 等，均已修复。
+- `SelfTest.cs` 新增 `CheckReviewFixes()` 13 条回归断言（原 343 → 356），报告见 `docs/code-review-2026-12-21.md`。
+
 ### 版本号规则改为日期式（对齐 NewLife 主干库）
 
 - **规则**：`AssemblyVersion` / `FileVersion` 统一为 `主.次.年.月日`，tag 同步改为 `v主.次.年.月日`（例 `v1.3.2026.1113`）。此前 `AssemblyVersion` 为「距 2000-01-01 天数 + 自午夜半秒数」，同一天每次构建都会变，无法满足「一天一个版本号」。
