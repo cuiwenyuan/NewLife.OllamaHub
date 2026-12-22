@@ -108,6 +108,8 @@
     { "id": "openai/gpt-6.2-sol", "ownedBy": "openrouter", "displayName": "GPT-6.2 Sol", "family": "openrouter", "provider": "openrouter", "contextLength": 1050000, "maxTokens": 128000, "tools": true },
     { "id": "openai/gpt-6-astra", "ownedBy": "openrouter", "displayName": "GPT-6 Astra", "family": "openrouter", "provider": "openrouter", "contextLength": 1050000, "maxTokens": 16384, "tools": true, "vision": true },
     { "id": "openai/gpt-5.6", "ownedBy": "openrouter", "displayName": "GPT-5.6", "family": "openrouter", "provider": "openrouter", "contextLength": 256000, "maxTokens": 16384, "tools": true },
+    { "id": "anthropic/claude-opus-5.6", "ownedBy": "openrouter", "displayName": "Claude Opus 5.6", "family": "openrouter", "provider": "openrouter", "contextLength": 1000000, "maxTokens": 128000, "tools": true, "vision": true },
+    { "id": "anthropic/claude-sonnet-5.6", "ownedBy": "openrouter", "displayName": "Claude Sonnet 5.6", "family": "openrouter", "provider": "openrouter", "contextLength": 1000000, "maxTokens": 128000, "tools": true, "vision": true },
     { "id": "anthropic/claude-fable-5.2", "ownedBy": "openrouter", "displayName": "Claude Fable 5.2", "family": "openrouter", "provider": "openrouter", "contextLength": 1000000, "maxTokens": 128000, "tools": true, "vision": true },
     { "id": "anthropic/claude-opus-5.5", "ownedBy": "openrouter", "displayName": "Claude Opus 5.5", "family": "openrouter", "provider": "openrouter", "contextLength": 1000000, "maxTokens": 128000, "tools": true, "vision": true },
     { "id": "anthropic/claude-opus-5", "ownedBy": "openrouter", "displayName": "Claude Opus 5", "family": "openrouter", "provider": "openrouter", "contextLength": 1000000, "maxTokens": 16384, "tools": true },
@@ -149,6 +151,8 @@
     { "id": "deepseek-flash", "ownedBy": "deepseek", "displayName": "DeepSeek Flash (V4.1-1214)", "family": "deepseek", "provider": "deepseek", "contextLength": 1000000, "maxTokens": 384000, "tools": true, "vision": true, "thinking": true, "includeReasoningInRequest": false },
     { "id": "deepseek-v4-pro", "ownedBy": "deepseek", "displayName": "DeepSeek V4 Pro", "family": "deepseek", "provider": "deepseek", "contextLength": 1000000, "maxTokens": 384000, "tools": true, "thinking": true, "includeReasoningInRequest": false, "dropParams": [ "temperature", "top_p" ] },
 
+    { "id": "claude-opus-5-6", "ownedBy": "anthropic", "displayName": "Claude Opus 5.6", "family": "anthropic", "provider": "anthropic", "contextLength": 1000000, "maxTokens": 128000, "tools": true, "vision": true },
+    { "id": "claude-sonnet-5-6", "ownedBy": "anthropic", "displayName": "Claude Sonnet 5.6", "family": "anthropic", "provider": "anthropic", "contextLength": 1000000, "maxTokens": 128000, "tools": true, "vision": true },
     { "id": "claude-fable-5-2", "ownedBy": "anthropic", "displayName": "Claude Fable 5.2", "family": "anthropic", "provider": "anthropic", "contextLength": 1000000, "maxTokens": 128000, "tools": true, "vision": true },
     { "id": "claude-fable-5-1", "ownedBy": "anthropic", "displayName": "Claude Fable 5.1", "family": "anthropic", "provider": "anthropic", "contextLength": 1000000, "maxTokens": 16384, "tools": true, "vision": true },
     { "id": "claude-opus-5-5", "ownedBy": "anthropic", "displayName": "Claude Opus 5.5", "family": "anthropic", "provider": "anthropic", "contextLength": 1000000, "maxTokens": 128000, "tools": true, "vision": true },

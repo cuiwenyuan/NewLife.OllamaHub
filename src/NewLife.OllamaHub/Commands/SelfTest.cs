@@ -97,6 +97,9 @@ namespace NewLife.OllamaHub.Commands
             // ---- 2026-12-21：模型与协议复核（licenses / stop_reason 新枚举 / /v1/completions）----
             CheckProtocol20261221();
 
+            // ---- 2026-12-22：模型复核（Claude Opus 5.6 / Sonnet 5.6 入预设）----
+            CheckPresets20261222();
+
             // ---- 2026-12-21：代码审查修复项（HTTP 层盲区 + 配置路径） ----
             CheckReviewFixes();
 
@@ -589,8 +592,8 @@ namespace NewLife.OllamaHub.Commands
                 ["volcengine"] = new[] { "doubao-seed-2-2-turbo-261215", "doubao-seed-2-1-pro-260915", "doubao-seed-2-1-lite-260915", "doubao-seed-evolving", "kimi-k3-1-pro-261024" },
                 ["hunyuan"]    = new[] { "hy3", "hy4", "hy4-flash" },
                 ["modelscope"] = new[] { "Qwen/Qwen3.8-27B", "deepseek-ai/DeepSeek-V4.1-Flash-1017" },
-                ["openrouter"] = new[] { "openai/gpt-6.3-astra", "google/gemini-helium", "openai/gpt-6.2-astra", "openai/gpt-6.2-sol", "openai/gpt-6-astra", "anthropic/claude-fable-5.2", "google/gemini-4-neon", "google/gemini-4-hydrogen", "tencent/hy4-flash" },
-                ["anthropic"]  = new[] { "claude-fable-5-2", "claude-opus-5-5" },
+                ["openrouter"] = new[] { "anthropic/claude-opus-5.6", "anthropic/claude-sonnet-5.6", "openai/gpt-6.3-astra", "google/gemini-helium", "openai/gpt-6.2-astra", "openai/gpt-6.2-sol", "openai/gpt-6-astra", "anthropic/claude-fable-5.2", "google/gemini-4-neon", "google/gemini-4-hydrogen", "tencent/hy4-flash" },
+                ["anthropic"]  = new[] { "claude-opus-5-6", "claude-sonnet-5-6", "claude-fable-5-2", "claude-opus-5-5" },
                 ["gemini"]     = new[] { "gemini-helium", "gemini-4-neon", "gemini-4-hydrogen", "gemini-4-carbon" },
             };
 
@@ -924,7 +927,33 @@ namespace NewLife.OllamaHub.Commands
             Assert("completions 非流式：text_completion 结构与用量",
                 completion.Contains("\"object\":\"text_completion\"") && completion.Contains("\"text\":\"Hello world\"") &&
                 completion.Contains("\"finish_reason\":\"stop\"") && completion.Contains("\"prompt_tokens\":3") &&
-                completion.Contains("\"completion_tokens\":2") && completion.Contains("\"total_tokens\":5"));
+                completion.Contains("\"completion_tokens\":2") &&                 completion.Contains("\"total_tokens\":5"));
+        }
+
+        /// <summary>2026-12-22：Claude Opus 5.6 / Sonnet 5.6 入预设（anthropic + openrouter 双通道），未上线/受限模型不得写入。</summary>
+        private static void CheckPresets20261222()
+        {
+            var anthropic = ProviderPresets.Find("anthropic");
+            Assert("2026-12-22：anthropic 预设存在", anthropic != null);
+            var opus = anthropic!.Models.FirstOrDefault(m => m.Id == "claude-opus-5-6");
+            var sonnet = anthropic.Models.FirstOrDefault(m => m.Id == "claude-sonnet-5-6");
+            Assert("2026-12-22：anthropic 含 claude-opus-5-6（1M / 128K / 视觉）",
+                opus != null && opus.ContextLength == 1000000 && opus.MaxTokens == 128000 && opus.Vision);
+            Assert("2026-12-22：anthropic 含 claude-sonnet-5-6（1M / 128K / 视觉）",
+                sonnet != null && sonnet.ContextLength == 1000000 && sonnet.MaxTokens == 128000 && sonnet.Vision);
+            Assert("2026-12-22：anthropic 保留 Fable 5.2 / Opus 5.5 回退通道",
+                anthropic.Models.Any(m => m.Id == "claude-fable-5-2") && anthropic.Models.Any(m => m.Id == "claude-opus-5-5"));
+
+            var openrouter = ProviderPresets.Find("openrouter");
+            Assert("2026-12-22：openrouter 同步上架 anthropic/claude-opus-5.6 与 anthropic/claude-sonnet-5.6",
+                openrouter != null &&
+                openrouter.Models.Any(m => m.Id == "anthropic/claude-opus-5.6") &&
+                openrouter.Models.Any(m => m.Id == "anthropic/claude-sonnet-5.6"));
+            Assert("2026-12-22：未上线/受限模型不写入（Kimi K3.2 Flash / GPT-Ada / GPT-6.2 Cyber）",
+                ProviderPresets.All.All(p => p.Models.All(m =>
+                    !m.Id.Contains("k3.2-flash", StringComparison.OrdinalIgnoreCase) &&
+                    !m.Id.Contains("gpt-ada", StringComparison.OrdinalIgnoreCase) &&
+                    !m.Id.Contains("gpt-6.2-cyber", StringComparison.OrdinalIgnoreCase))));
         }
 
         /// <summary>M6：Gemini SSE（data 行）经适配器翻译后，Ollama 帧含文本 / 用量 / 思考。</summary>

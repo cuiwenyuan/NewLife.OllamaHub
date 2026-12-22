@@ -44,6 +44,13 @@
 - **Anthropic Messages `stop_reason` 对齐新枚举**：支持可空及 `pause_turn` / `refusal` / `model_context_window_exceeded`（上游 `content_filter` 归一为 `refusal`）。
 - 防漂移断言新增 4 条（新模型各一）、协议/端点断言新增 16 条，self-test **356 → 380，双框架 380/0 全绿**；样例配置 `settings.sample.json` 27→31、`settings.newmodels.json` 59→63。
 
+### 模型与协议：2026-12-22 复核
+
+- **新增可调用模型（2 个，双通道同步）**：Claude **Opus 5.6**（`claude-opus-5-6`）与 **Sonnet 5.6**（`claude-sonnet-5-6`）于 12-21 正式发布并开放 API：1M 上下文 / 128K 输出，定价与上代持平（Opus $4/$20、Sonnet $2/$10），thinking 自适应始终开启（默认 medium），知识截止 2026-10，官方承诺 2027-12-21 前不退役，Sonnet 5.6 成为免费版默认模型；两模型默认要求 30 天数据留存（符合 ZDR 资格组织除外）并加强安全限制（预训练/分词器/模型架构类请求默认拦截）。`anthropic` 预设新增两者并保留 Fable 5.2 / Opus 5.5 等回退通道；`openrouter` 同步上架 `anthropic/claude-opus-5.6` 与 `anthropic/claude-sonnet-5.6`（已核对聚合器规格 1M / 128K）。
+- **明确不写入**（避免调用即 404）：Kimi **K3.2 Flash**（12-22 发布，官方称「未来几周内上线 API」，待上线后补入 `kimi` 与 `siliconflow`）、GPT-Ada（12-21，仅邀请制 preview）、GPT-6.2 Cyber（12-21，Daybreak Red 早期访问的垂直安全模型）、GLM-5.5 / Kimi K4 / Hy5 / Gemini 4 Krypton / DeepSeek V5（仍未发布）。
+- **协议/接口**：本轮无入站协议变更。Ollama v0.40.24（12-17）改进 OpenAI 兼容 API 工具调用可靠性、支持 molmoweb2，v0.40.25（12-19）新增 `muse-glimmer-1.5` 与 MLX runner 改进，均属已支持协议下的行为/模型变化，本库无需适配；DeepSeek `deepseek-flash` 仍指向 V4.1-Flash-1214（12-21 已更新显示名）。
+- 防漂移断言新增 4 条（OpenRouter 与 anthropic 各 2）、模型归属断言随新增模型 +4、复核断言新增 6 条，self-test **380 → 394，双框架 394/0 全绿**；样例配置 `settings.sample.json` 31→35、`settings.newmodels.json` 63→67、`settings.anthropic.json` 8→10。
+
 ### 代码审查修复（2026-12-21）
 
 - 代码审查发现 14 项（6 性能 + 8 Bug）：generate 透传误走 `/api/chat`、URL 日志未脱敏、Gemini API Key 拼在 URL、`/api/health` uptime 起点错误、`/v1/chat/completions` 非流式响应误用 SSE Content-Type、`/v1/messages` 非流式拼接中间帧、`/api/tags` 每次新建 HttpClient 等，均已修复。

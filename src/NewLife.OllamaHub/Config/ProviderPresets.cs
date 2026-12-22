@@ -38,7 +38,11 @@ public sealed class ProviderPreset
 /// 12-04 上线百炼 OpenAI 兼容端点，两者均写入。
 /// 2026-12-21 复核：GPT-6.3 Astra（12-11，经 OpenRouter）、Gemini Helium（12-18/19，gemini 与 OpenRouter 双通道）、
 /// Doubao Seed 2.2 Turbo（12-15，火山方舟）上线，均已写入；deepseek-flash 自 12-14 起指向 V4.1-Flash-1214（模型名不变）。
-/// 未写入：Claude Opus 5.6 / Sonnet 5.6（仅泄露/灰度）、GLM-5.5 / Kimi K4 / Hy5 / Gemini 4 Krypton / DeepSeek V5（未发布）、
+/// 2026-12-22 复核：Claude Opus 5.6（claude-opus-5-6）与 Sonnet 5.6（claude-sonnet-5-6）已于 12-21 正式发布并上线 API
+/// （1M 上下文 / 128K 输出，$4/$20 与 $2/$10，Sonnet 5.6 为免费版默认模型，官方承诺 2027-12-21 前不退役），
+/// anthropic 与 openrouter 双通道均已写入；Kimi K3.2 Flash（12-22 发布）官方明确"未来几周上线 API"，暂不写入。
+/// 未写入：GPT-Ada（12-21，仅邀请制 preview）、GPT-6.2 Cyber（12-21，Daybreak Red 早期访问的垂直安全模型）、
+/// Kimi K3.2 Flash（待 API 上线）、GLM-5.5 / Kimi K4 / Hy5 / Gemini 4 Krypton / DeepSeek V5（未发布）、
 /// Claude Mythos 5.2（与 Fable 5.2 同模型的安全验证变体）、qwen4-max-preview（已下线）、豆包 Seedance 2.5 / 2.6（视频生成非 chat）、
 /// Gemini Nano Banana 3 / Lyria 4（图像 / 音乐生成非 chat）、Gemini Decision 2（Decisions API，非 chat）。
 /// </summary>
@@ -299,6 +303,7 @@ public static class ProviderPresets
         //    旧代 gpt-6-astra / gpt-5.6 / claude-opus-5 / gemini-3.8-flash 仍在线，保留供对比与回退。
         //    2026-12-21 复核：新增 openai/gpt-6.3-astra（12-11，1.05M 上下文 / 128K 输出，$8/$40，推理强度
         //    low/medium/high/xhigh/max，支持 Chat Completions 与 Responses，原生音视频输入）与 google/gemini-helium（12-18/19）。
+        //    2026-12-22 复核：新增 anthropic/claude-opus-5.6 与 anthropic/claude-sonnet-5.6（12-21 发布，OpenRouter 已上架并已核对规格）。
         //    Claude Mythos 5.2 与 Fable 5.2 为同一模型（Cyber Verification Program 安全验证组织变体），不单独写入。
         list.Add(new ProviderPreset
         {
@@ -307,6 +312,9 @@ public static class ProviderPresets
             BaseUrl = "https://openrouter.ai/api/v1",
             Models =
             {
+                // Claude Opus 5.6 / Sonnet 5.6（12-21 发布）：1M 上下文 / 128K 输出，Opus $4/$20、Sonnet $2/$10，thinking 自适应常开。
+                M("anthropic/claude-opus-5.6", "Claude Opus 5.6", "openrouter", ctx: 1000000, max: 128000, vision: true),
+                M("anthropic/claude-sonnet-5.6", "Claude Sonnet 5.6", "openrouter", ctx: 1000000, max: 128000, vision: true),
                 // GPT-6.3 Astra：1.05M 上下文 / 128K 输出，推理强度五档，视觉（图像）+ 音频/视频原生输入。
                 M("openai/gpt-6.3-astra", "GPT-6.3 Astra", "openrouter", ctx: 1050000, max: 128000, vision: true, thinking: true),
                 // Gemini Helium（12-18/19）：Hydrogen 继任者，1M 统一上下文 / 默认输出 65,536，thinking 五档。
@@ -331,8 +339,12 @@ public static class ProviderPresets
         // 10) Anthropic Claude（ApiMode=anthropic；2026-11-24 复核：最新正式版仍是 **Fable 5.2（11-09，$8/$40）**，
         //     Opus 5.5 / Sonnet 5.5 / Haiku 5.5 分别于 9-22 / 9-28 / 10-7 发布。传闻中的 Opus 5.6 与 Fable 5.5
         //     截至 11-24 均无官方 model ID、无模型卡，属泄露阶段 → 不写入。
-        //     2026-12-21 复核：Opus 5.6 / Sonnet 5.6 仍无官方 model ID；Claude Mythos 5.2 与 Fable 5.2 同模型
-        //     （面向通过 Cyber Verification Program 安全验证组织的变体），不额外写入。）
+        //     2026-12-21 复核：Opus 5.6 / Sonnet 5.6 当时仍无官方 model ID；Claude Mythos 5.2 与 Fable 5.2 同模型
+        //     （面向通过 Cyber Verification Program 安全验证组织的变体），不额外写入。
+        //     2026-12-22 复核：**Claude Opus 5.6（claude-opus-5-6）与 Sonnet 5.6（claude-sonnet-5-6）于 12-21 正式发布并可商用**，
+        //     1M 上下文 / 128K 输出，定价与上代持平（Opus $4/$20、Sonnet $2/$10），thinking 自适应始终开启（默认 medium），
+        //     知识截止 2026-10，官方承诺 2027-12-21 前不退役；Sonnet 5.6 成免费版默认模型。两模型均要求 30 天数据留存
+        //     （符合 ZDR 资格的组织除外），并加强安全限制（预训练/分词器/模型架构类请求默认拦截）。
         list.Add(new ProviderPreset
         {
             Id = "anthropic",
@@ -341,6 +353,8 @@ public static class ProviderPresets
             ApiMode = "anthropic",
             Models =
             {
+                M("claude-opus-5-6", "Claude Opus 5.6", "anthropic", ctx: 1000000, max: 128000, vision: true),
+                M("claude-sonnet-5-6", "Claude Sonnet 5.6", "anthropic", ctx: 1000000, max: 128000, vision: true),
                 M("claude-fable-5-2", "Claude Fable 5.2", "anthropic", ctx: 1000000, max: 128000, vision: true),
                 M("claude-fable-5-1", "Claude Fable 5.1", "anthropic", ctx: 1000000, max: 16384, vision: true),
                 M("claude-opus-5-5", "Claude Opus 5.5", "anthropic", ctx: 1000000, max: 128000, vision: true),

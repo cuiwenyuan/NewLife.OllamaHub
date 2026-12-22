@@ -360,6 +360,26 @@
       "tools": true
     },
     {
+      "id": "anthropic/claude-opus-5.6",
+      "displayName": "Claude Opus 5.6 (OpenRouter)",
+      "family": "openrouter",
+      "provider": "openrouter",
+      "contextLength": 1000000,
+      "maxTokens": 128000,
+      "tools": true,
+      "vision": true
+    },
+    {
+      "id": "anthropic/claude-sonnet-5.6",
+      "displayName": "Claude Sonnet 5.6 (OpenRouter)",
+      "family": "openrouter",
+      "provider": "openrouter",
+      "contextLength": 1000000,
+      "maxTokens": 128000,
+      "tools": true,
+      "vision": true
+    },
+    {
       "id": "google/gemini-helium",
       "displayName": "Gemini Helium (OpenRouter)",
       "family": "openrouter",
@@ -416,6 +436,26 @@
       "displayName": "Claude Fable 5.2 (OpenRouter)",
       "family": "openrouter",
       "provider": "openrouter",
+      "contextLength": 1000000,
+      "maxTokens": 128000,
+      "tools": true,
+      "vision": true
+    },
+    {
+      "id": "claude-opus-5-6",
+      "displayName": "Claude Opus 5.6",
+      "family": "anthropic",
+      "provider": "anthropic",
+      "contextLength": 1000000,
+      "maxTokens": 128000,
+      "tools": true,
+      "vision": true
+    },
+    {
+      "id": "claude-sonnet-5-6",
+      "displayName": "Claude Sonnet 5.6",
+      "family": "anthropic",
+      "provider": "anthropic",
       "contextLength": 1000000,
       "maxTokens": 128000,
       "tools": true,

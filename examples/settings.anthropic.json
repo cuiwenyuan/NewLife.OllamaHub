@@ -12,6 +12,8 @@
     }
   ],
   "models": [
+    { "id": "claude-opus-5-6", "ownedBy": "anthropic", "displayName": "Claude Opus 5.6", "family": "anthropic", "provider": "anthropic", "contextLength": 1000000, "maxTokens": 128000, "tools": true, "vision": true },
+    { "id": "claude-sonnet-5-6", "ownedBy": "anthropic", "displayName": "Claude Sonnet 5.6", "family": "anthropic", "provider": "anthropic", "contextLength": 1000000, "maxTokens": 128000, "tools": true, "vision": true },
     { "id": "claude-fable-5-2", "ownedBy": "anthropic", "displayName": "Claude Fable 5.2", "family": "anthropic", "provider": "anthropic", "contextLength": 1000000, "maxTokens": 128000, "tools": true, "vision": true },
     { "id": "claude-fable-5-1", "ownedBy": "anthropic", "displayName": "Claude Fable 5.1", "family": "anthropic", "provider": "anthropic", "contextLength": 1000000, "maxTokens": 16384, "tools": true, "vision": true },
     { "id": "claude-opus-5-5", "ownedBy": "anthropic", "displayName": "Claude Opus 5.5", "family": "anthropic", "provider": "anthropic", "contextLength": 1000000, "maxTokens": 128000, "tools": true, "vision": true },

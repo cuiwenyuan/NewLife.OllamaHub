@@ -24,6 +24,7 @@
 > - HTTP 冒烟实测：B-1（generate→`/api/generate`）、B-3（uptime 热重载不归零）、B-6（非流式 `application/json`）全部通过。
 > - 具体改动文件见 `git status`；未提交/未推送。
 > - **后续**：同日「模型与协议复核」再新增 4 个模型与 `/v1/completions`、`licenses`、`stop_reason` 新枚举，self-test 增至 **380/0**（详见 ChangeLog「模型与协议：2026-12-21 复核」）。
+> - **再后续（12-22）**：新增 Claude Opus 5.6 / Sonnet 5.6（anthropic + openrouter 双通道），self-test 增至 **394/0**（详见 ChangeLog「模型与协议：2026-12-22 复核」）。
 
 ---
 
