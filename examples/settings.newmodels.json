@@ -108,6 +108,8 @@
     { "id": "openai/gpt-6.2-sol", "ownedBy": "openrouter", "displayName": "GPT-6.2 Sol", "family": "openrouter", "provider": "openrouter", "contextLength": 1050000, "maxTokens": 128000, "tools": true },
     { "id": "openai/gpt-6-astra", "ownedBy": "openrouter", "displayName": "GPT-6 Astra", "family": "openrouter", "provider": "openrouter", "contextLength": 1050000, "maxTokens": 16384, "tools": true, "vision": true },
     { "id": "openai/gpt-5.6", "ownedBy": "openrouter", "displayName": "GPT-5.6", "family": "openrouter", "provider": "openrouter", "contextLength": 256000, "maxTokens": 16384, "tools": true },
+    { "id": "moonshotai/kimi-k3.2-flash", "ownedBy": "openrouter", "displayName": "Kimi K3.2 Flash", "family": "openrouter", "provider": "openrouter", "contextLength": 1048576, "maxTokens": 131072, "tools": true, "vision": true, "thinking": true, "dropParams": ["temperature", "top_p"] },
+    { "id": "tencent/hy4.1-flash", "ownedBy": "openrouter", "displayName": "Hunyuan Hy4.1 Flash", "family": "openrouter", "provider": "openrouter", "contextLength": 1048576, "maxTokens": 65536, "tools": true, "vision": true },
     { "id": "anthropic/claude-opus-5.6", "ownedBy": "openrouter", "displayName": "Claude Opus 5.6", "family": "openrouter", "provider": "openrouter", "contextLength": 1000000, "maxTokens": 128000, "tools": true, "vision": true },
     { "id": "anthropic/claude-sonnet-5.6", "ownedBy": "openrouter", "displayName": "Claude Sonnet 5.6", "family": "openrouter", "provider": "openrouter", "contextLength": 1000000, "maxTokens": 128000, "tools": true, "vision": true },
     { "id": "anthropic/claude-fable-5.2", "ownedBy": "openrouter", "displayName": "Claude Fable 5.2", "family": "openrouter", "provider": "openrouter", "contextLength": 1000000, "maxTokens": 128000, "tools": true, "vision": true },
@@ -122,7 +124,7 @@
 
     { "id": "hy3", "ownedBy": "hunyuan", "displayName": "Hunyuan Hy3", "family": "hunyuan", "provider": "hunyuan", "contextLength": 256000, "maxTokens": 64000, "tools": true, "thinking": true, "includeReasoningInRequest": false },
     { "id": "hy4", "ownedBy": "hunyuan", "displayName": "Hunyuan Hy4", "family": "hunyuan", "provider": "hunyuan", "contextLength": 1048576, "maxTokens": 65536, "tools": true, "vision": true, "thinking": true, "includeReasoningInRequest": false },
-    { "id": "hy4-flash", "ownedBy": "hunyuan", "displayName": "Hunyuan Hy4 Flash", "family": "hunyuan", "provider": "hunyuan", "contextLength": 1048576, "maxTokens": 65536, "tools": true, "vision": true },
+    { "id": "hy4-flash", "ownedBy": "hunyuan", "displayName": "Hunyuan Hy4.1 Flash", "family": "hunyuan", "provider": "hunyuan", "contextLength": 1048576, "maxTokens": 65536, "tools": true, "vision": true },
 
     { "id": "doubao-seed-2-2-turbo-261215", "ownedBy": "volcengine", "displayName": "Doubao Seed 2.2 Turbo (261215)", "family": "volcengine", "provider": "volcengine", "contextLength": 1024000, "maxTokens": 262144, "tools": true, "vision": true, "thinking": true, "includeReasoningInRequest": false },
     { "id": "doubao-seed-2-1-pro-260915", "ownedBy": "volcengine", "displayName": "Doubao Seed 2.1 Pro (260915)", "family": "volcengine", "provider": "volcengine", "contextLength": 1024000, "maxTokens": 262144, "tools": true, "vision": true, "thinking": true, "includeReasoningInRequest": false },

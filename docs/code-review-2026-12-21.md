@@ -25,6 +25,7 @@
 > - 具体改动文件见 `git status`；未提交/未推送。
 > - **后续**：同日「模型与协议复核」再新增 4 个模型与 `/v1/completions`、`licenses`、`stop_reason` 新枚举，self-test 增至 **380/0**（详见 ChangeLog「模型与协议：2026-12-21 复核」）。
 > - **再后续（12-22）**：新增 Claude Opus 5.6 / Sonnet 5.6（anthropic + openrouter 双通道），self-test 增至 **394/0**（详见 ChangeLog「模型与协议：2026-12-22 复核」）。
+> - **再后续（12-26）**：新增 Kimi K3.2 Flash / 腾讯 Hy4.1 flash（openrouter）与混元 hy4-flash 原地升级、Anthropic `schema_enforcement_failed` stop_reason，self-test 增至 **404/0**（详见 ChangeLog「模型与协议：2026-12-26 复核」）。
 
 ---
 

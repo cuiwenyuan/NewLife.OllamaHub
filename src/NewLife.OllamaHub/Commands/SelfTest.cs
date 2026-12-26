@@ -100,6 +100,9 @@ namespace NewLife.OllamaHub.Commands
             // ---- 2026-12-22：模型复核（Claude Opus 5.6 / Sonnet 5.6 入预设）----
             CheckPresets20261222();
 
+            // ---- 2026-12-26：模型复核（Kimi K3.2 Flash / Hy4.1 flash）与 Anthropic 新 stop_reason ----
+            CheckPresets20261226();
+
             // ---- 2026-12-21：代码审查修复项（HTTP 层盲区 + 配置路径） ----
             CheckReviewFixes();
 
@@ -592,7 +595,7 @@ namespace NewLife.OllamaHub.Commands
                 ["volcengine"] = new[] { "doubao-seed-2-2-turbo-261215", "doubao-seed-2-1-pro-260915", "doubao-seed-2-1-lite-260915", "doubao-seed-evolving", "kimi-k3-1-pro-261024" },
                 ["hunyuan"]    = new[] { "hy3", "hy4", "hy4-flash" },
                 ["modelscope"] = new[] { "Qwen/Qwen3.8-27B", "deepseek-ai/DeepSeek-V4.1-Flash-1017" },
-                ["openrouter"] = new[] { "anthropic/claude-opus-5.6", "anthropic/claude-sonnet-5.6", "openai/gpt-6.3-astra", "google/gemini-helium", "openai/gpt-6.2-astra", "openai/gpt-6.2-sol", "openai/gpt-6-astra", "anthropic/claude-fable-5.2", "google/gemini-4-neon", "google/gemini-4-hydrogen", "tencent/hy4-flash" },
+                ["openrouter"] = new[] { "moonshotai/kimi-k3.2-flash", "tencent/hy4.1-flash", "anthropic/claude-opus-5.6", "anthropic/claude-sonnet-5.6", "openai/gpt-6.3-astra", "google/gemini-helium", "openai/gpt-6.2-astra", "openai/gpt-6.2-sol", "openai/gpt-6-astra", "anthropic/claude-fable-5.2", "google/gemini-4-neon", "google/gemini-4-hydrogen", "tencent/hy4-flash" },
                 ["anthropic"]  = new[] { "claude-opus-5-6", "claude-sonnet-5-6", "claude-fable-5-2", "claude-opus-5-5" },
                 ["gemini"]     = new[] { "gemini-helium", "gemini-4-neon", "gemini-4-hydrogen", "gemini-4-carbon" },
             };
@@ -893,6 +896,7 @@ namespace NewLife.OllamaHub.Commands
             Assert("Anthropic 入站：stop_reason=content_filter → refusal", StopOf("content_filter").Contains("\"stop_reason\":\"refusal\""));
             Assert("Anthropic 入站：stop_reason=pause_turn 直通", StopOf("pause_turn").Contains("\"stop_reason\":\"pause_turn\""));
             Assert("Anthropic 入站：stop_reason=model_context_window_exceeded 直通", StopOf("model_context_window_exceeded").Contains("\"stop_reason\":\"model_context_window_exceeded\""));
+            Assert("Anthropic 入站：stop_reason=schema_enforcement_failed 直通", StopOf("schema_enforcement_failed").Contains("\"stop_reason\":\"schema_enforcement_failed\""));
             Assert("Anthropic 入站：流式 message_start 的 stop_reason 可为 null",
                 inbound.ToStreamEvents(new[] { "{\"message\":{\"content\":\"x\"},\"done\":true}" }, "m1").Contains("\"stop_reason\":null"));
 
@@ -949,11 +953,39 @@ namespace NewLife.OllamaHub.Commands
                 openrouter != null &&
                 openrouter.Models.Any(m => m.Id == "anthropic/claude-opus-5.6") &&
                 openrouter.Models.Any(m => m.Id == "anthropic/claude-sonnet-5.6"));
-            Assert("2026-12-22：未上线/受限模型不写入（Kimi K3.2 Flash / GPT-Ada / GPT-6.2 Cyber）",
+            Assert("2026-12-22：受限模型不写入（GPT-Ada / GPT-6.2 Cyber）",
                 ProviderPresets.All.All(p => p.Models.All(m =>
-                    !m.Id.Contains("k3.2-flash", StringComparison.OrdinalIgnoreCase) &&
                     !m.Id.Contains("gpt-ada", StringComparison.OrdinalIgnoreCase) &&
                     !m.Id.Contains("gpt-6.2-cyber", StringComparison.OrdinalIgnoreCase))));
+        }
+
+        /// <summary>2026-12-26：Kimi K3.2 Flash（仅 OpenRouter）与腾讯 Hy4.1 flash（混元原地升级 + OpenRouter）入预设；白名单/受限模型不写入。</summary>
+        private static void CheckPresets20261226()
+        {
+            var openrouter = ProviderPresets.Find("openrouter");
+            var kimiFlash = openrouter?.Models.FirstOrDefault(m => m.Id == "moonshotai/kimi-k3.2-flash");
+            Assert("2026-12-26：openrouter 含 moonshotai/kimi-k3.2-flash（1M / 视觉 / 思考 / 丢弃固定采样参数）",
+                kimiFlash != null && kimiFlash.ContextLength == 1048576 && kimiFlash.MaxTokens == 131072 &&
+                kimiFlash.Vision && kimiFlash.Thinking &&
+                kimiFlash.DropParams.Contains("temperature") && kimiFlash.DropParams.Contains("top_p"));
+            var hy41 = openrouter?.Models.FirstOrDefault(m => m.Id == "tencent/hy4.1-flash");
+            Assert("2026-12-26：openrouter 含 tencent/hy4.1-flash（1M / 64K / 视觉）",
+                hy41 != null && hy41.ContextLength == 1048576 && hy41.MaxTokens == 65536 && hy41.Vision);
+
+            // 混元 hy4-flash 原地升级为 Hy4.1 flash：TokenHub 调用参数仍是 hy4-flash，模型 Id 不变、仅显示名更新
+            var hy = ProviderPresets.Find("hunyuan")?.Models.FirstOrDefault(m => m.Id == "hy4-flash");
+            Assert("2026-12-26：混元 hy4-flash 原地升级 Hy4.1 flash（Id 不变、显示名更新）",
+                hy != null && hy.DisplayName != null && hy.DisplayName.Contains("Hy4.1"));
+
+            // Kimi 开放平台仍标注 kimi-k3.2-flash 暂未上线（仅联系销售），kimi 官方预设不写入
+            var kimi = ProviderPresets.Find("kimi");
+            Assert("2026-12-26：kimi 官方预设暂不写入 k3.2-flash（官方 API 未公开开放）",
+                kimi != null && !kimi.Models.Any(m => m.Id.Contains("k3.2", StringComparison.OrdinalIgnoreCase)));
+
+            // 白名单 / 受限垂直模型不写入（Gemini Helium for cyber 12-23 Fairwind 白名单、GPT-6.2 Cyber Daybreak Red 审批）
+            Assert("2026-12-26：白名单/受限模型不写入（Helium for cyber / GPT-6.2 Cyber）",
+                ProviderPresets.All.All(p => p.Models.All(m =>
+                    !m.Id.Contains("cyber", StringComparison.OrdinalIgnoreCase))));
         }
 
         /// <summary>M6：Gemini SSE（data 行）经适配器翻译后，Ollama 帧含文本 / 用量 / 思考。</summary>

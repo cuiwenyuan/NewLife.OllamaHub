@@ -332,7 +332,7 @@
     },
     {
       "id": "hy4-flash",
-      "displayName": "Hunyuan Hy4 Flash",
+      "displayName": "Hunyuan Hy4.1 Flash",
       "family": "hunyuan",
       "provider": "hunyuan",
       "contextLength": 1048576,
@@ -358,6 +358,28 @@
       "contextLength": 1048576,
       "maxTokens": 262144,
       "tools": true
+    },
+    {
+      "id": "moonshotai/kimi-k3.2-flash",
+      "displayName": "Kimi K3.2 Flash (OpenRouter)",
+      "family": "openrouter",
+      "provider": "openrouter",
+      "contextLength": 1048576,
+      "maxTokens": 131072,
+      "tools": true,
+      "vision": true,
+      "thinking": true,
+      "dropParams": [ "temperature", "top_p" ]
+    },
+    {
+      "id": "tencent/hy4.1-flash",
+      "displayName": "Hunyuan Hy4.1 Flash (OpenRouter)",
+      "family": "openrouter",
+      "provider": "openrouter",
+      "contextLength": 1048576,
+      "maxTokens": 65536,
+      "tools": true,
+      "vision": true
     },
     {
       "id": "anthropic/claude-opus-5.6",

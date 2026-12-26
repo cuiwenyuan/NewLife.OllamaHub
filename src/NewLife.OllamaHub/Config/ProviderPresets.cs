@@ -41,8 +41,11 @@ public sealed class ProviderPreset
 /// 2026-12-22 复核：Claude Opus 5.6（claude-opus-5-6）与 Sonnet 5.6（claude-sonnet-5-6）已于 12-21 正式发布并上线 API
 /// （1M 上下文 / 128K 输出，$4/$20 与 $2/$10，Sonnet 5.6 为免费版默认模型，官方承诺 2027-12-21 前不退役），
 /// anthropic 与 openrouter 双通道均已写入；Kimi K3.2 Flash（12-22 发布）官方明确"未来几周上线 API"，暂不写入。
-/// 未写入：GPT-Ada（12-21，仅邀请制 preview）、GPT-6.2 Cyber（12-21，Daybreak Red 早期访问的垂直安全模型）、
-/// Kimi K3.2 Flash（待 API 上线）、GLM-5.5 / Kimi K4 / Hy5 / Gemini 4 Krypton / DeepSeek V5（未发布）、
+/// 2026-12-26 复核：**Kimi K3.2 Flash**（12-22 发布，12-25 起 OpenRouter 可调用 `moonshotai/kimi-k3.2-flash`，1M 上下文 / 原生图+视频输入 /
+/// 始终思考、五档 reasoning_effort、temperature/top_p 固定不可传；Kimi 官方 API 平台仍「暂未上线，请联系销售」→ 仅写入 openrouter）；
+/// **腾讯 Hy4.1 flash**（12-24 发布并开源，hy4-flash 原地升级：TokenHub 模型 ID 不变、价格不变、1M / 64K / 文本+图像，预设显示名更新；
+/// OpenRouter 新增独立 Id `tencent/hy4.1-flash`）。未写入：Gemini Helium for cyber（12-23，Fairwind 白名单）、GPT-Ada（12-21，仅邀请制 preview）、
+/// GPT-6.2 Cyber（12-21，Daybreak Red 早期访问的垂直安全模型，OpenRouter 目录无可用端点）、GLM-5.5 / Kimi K4 / Hy5 / Gemini 4 Krypton / DeepSeek V5（未发布）、
 /// Claude Mythos 5.2（与 Fable 5.2 同模型的安全验证变体）、qwen4-max-preview（已下线）、豆包 Seedance 2.5 / 2.6（视频生成非 chat）、
 /// Gemini Nano Banana 3 / Lyria 4（图像 / 音乐生成非 chat）、Gemini Decision 2（Decisions API，非 chat）。
 /// </summary>
@@ -135,7 +138,10 @@ public static class ProviderPresets
 
         // 3) Moonshot Kimi（2026-11-24 复核：旗舰仍是 K3.1 系列 kimi-k3.1-pro / -highspeed（10-24 发布，11-05 开放权重），
         //    K4 尚未发布。注意 K2 系列生命周期：2026-10-31 起对新账号关闭，官方已确认 2026-12-31 整体下线，
-        //    故 kimi-k2.7-code / kimi-k2.6 仅对老账号有效，新用户请直接用 K3.1 / K3；下线后本两行应删除。）
+        //    故 kimi-k2.7-code / kimi-k2.6 仅对老账号有效，新用户请直接用 K3.1 / K3；下线后本两行应删除。
+        //    2026-12-26 复核：Kimi K3.2 Flash（12-22 发布：1M 上下文、原生图+视频输入、thinking 常开五档 reasoning_effort 默认 max、
+        //    输入 $0.30/输出 $1.20）在 Kimi 开放平台仍标注「暂未上线 API，请联系销售」→ 官方 preset 暂不写入，
+        //    先经 OpenRouter 通道提供 `moonshotai/kimi-k3.2-flash`（12-25 上架）；官方开放后补入 kimi 与 siliconflow。）
         list.Add(new ProviderPreset
         {
             Id = "kimi",
@@ -261,6 +267,9 @@ public static class ProviderPresets
         // 7) 腾讯混元（2026-11-24 复核：**新增 hy4-flash** —— 2026-11-16 发布，224B 总参（含 64B Engram）/ 12B 激活，
         //    1M 上下文，文本+图像输入，主打文档/检索/幻灯片/简单前端等高频日常；11-18 开放权重（tencent/Hy4-flash）。
         //    hy4 正式版（11-04，770B）仍是旗舰，长程软件工程用它。平台计划 2026-12-07 下线 hy4-preview（本表未收录）。
+        //    2026-12-26 复核：**Hy4.1 flash**（12-24 发布并开源，220B 总参 / 12B 激活）上线腾讯云 TokenHub，
+        //    模型名 Hy4.1 flash 但调用参数仍为 `hy4-flash`（原地升级，模型 ID 不变，价格不变：¥0.5/¥2/缓存 ¥0.02），
+        //    1M 上下文 / 最大输入 960K / 最大输出 64K，文本+图像；OpenRouter 另提供独立 Id `tencent/hy4.1-flash`。
         //    下一代 Hy5 官方口径为"今年底明年初"，尚未发布。）
         list.Add(new ProviderPreset
         {
@@ -271,8 +280,8 @@ public static class ProviderPresets
             {
                 // Hy4 正式版：1,048,576 上下文 / 65,536 输出，文本+图像输入，推理等级 no_think / high。
                 M("hy4", "Hunyuan Hy4", "hunyuan", ctx: 1048576, max: 65536, vision: true, thinking: true),
-                // Hy4 Flash：轻量日常版，官方未单列输出上限，按 Hy 系列 64K 取值（若上游报 400 请下调 maxTokens）。
-                M("hy4-flash", "Hunyuan Hy4 Flash", "hunyuan", ctx: 1048576, max: 65536, vision: true),
+                // Hy4.1 flash（12-24 原地升级，TokenHub 模型名 Hy4.1 flash、调用参数仍 hy4-flash）：1M 上下文 / 960K 输入 / 64K 输出，文本+图像。
+                M("hy4-flash", "Hunyuan Hy4.1 Flash", "hunyuan", ctx: 1048576, max: 65536, vision: true),
                 // HY3 正式版：256K 上下文 / 64K 输出，推理型（快慢思考切换），原生工具调用，文本输入。
                 M("hy3", "Hunyuan Hy3", "hunyuan", ctx: 256000, max: 64000, thinking: true),
             },
@@ -304,6 +313,7 @@ public static class ProviderPresets
         //    2026-12-21 复核：新增 openai/gpt-6.3-astra（12-11，1.05M 上下文 / 128K 输出，$8/$40，推理强度
         //    low/medium/high/xhigh/max，支持 Chat Completions 与 Responses，原生音视频输入）与 google/gemini-helium（12-18/19）。
         //    2026-12-22 复核：新增 anthropic/claude-opus-5.6 与 anthropic/claude-sonnet-5.6（12-21 发布，OpenRouter 已上架并已核对规格）。
+        //    2026-12-26 复核：新增 moonshotai/kimi-k3.2-flash（12-25 上架，Kimi 官方 API 尚未公开开放）与 tencent/hy4.1-flash（12-24，Hy4 flash 升级版）。
         //    Claude Mythos 5.2 与 Fable 5.2 为同一模型（Cyber Verification Program 安全验证组织变体），不单独写入。
         list.Add(new ProviderPreset
         {
@@ -312,6 +322,11 @@ public static class ProviderPresets
             BaseUrl = "https://openrouter.ai/api/v1",
             Models =
             {
+                // Kimi K3.2 Flash（12-22 发布，12-25 OpenRouter 上架）：1M 上下文，输入 文本/图像/视频，thinking 常开（reasoning_effort 五档，默认 max），
+                // temperature/top_p 固定不可传（预设 drop，避免 400）；默认 max_completion_tokens 131,072（可调高）。
+                M("moonshotai/kimi-k3.2-flash", "Kimi K3.2 Flash", "openrouter", ctx: 1048576, max: 131072, vision: true, thinking: true, drop: new() { "temperature", "top_p" }),
+                // 腾讯 Hy4.1 flash（12-24 发布并开源）：Hy4 flash 同价升级版，1M 上下文 / 64K 输出，文本+图像。
+                M("tencent/hy4.1-flash", "Hunyuan Hy4.1 Flash", "openrouter", ctx: 1048576, max: 65536, vision: true),
                 // Claude Opus 5.6 / Sonnet 5.6（12-21 发布）：1M 上下文 / 128K 输出，Opus $4/$20、Sonnet $2/$10，thinking 自适应常开。
                 M("anthropic/claude-opus-5.6", "Claude Opus 5.6", "openrouter", ctx: 1000000, max: 128000, vision: true),
                 M("anthropic/claude-sonnet-5.6", "Claude Sonnet 5.6", "openrouter", ctx: 1000000, max: 128000, vision: true),

@@ -244,12 +244,14 @@ public sealed class AnthropicInboundAdapter
         {
             "length" => "max_tokens",
             "max_tokens" => "max_tokens",
-            // Anthropic Messages 2026 年新增枚举：refusal / pause_turn / model_context_window_exceeded。
+            // Anthropic Messages 2026 年新增枚举：refusal / pause_turn / model_context_window_exceeded；12-21 起
+            // Claude 5.5 之后模型的结构化输出/严格工具调用还可能返回 schema_enforcement_failed（输出未匹配 schema）。
             // 上游 OpenAI 风格的 content_filter 归一到 refusal；其余同名直通。
             "content_filter" => "refusal",
             "refusal" => "refusal",
             "pause_turn" => "pause_turn",
             "model_context_window_exceeded" => "model_context_window_exceeded",
+            "schema_enforcement_failed" => "schema_enforcement_failed",
             _ => "end_turn",
         };
     }

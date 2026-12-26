@@ -3,7 +3,7 @@
 ## 硬约束
 - 仅 NewLife 生态 NuGet：`NewLife.Core` 12.1.2026.1201 + `NewLife.Agent` 10.19.2026.1201；无 ASP.NET Core / 第三方 NuGet；`ServiceBase` 服务名 `NewLife.OllamaHub`。
 - 双目标 `net8.0;net10.0`（非自包含单文件，win-x64；产物 `NewLife.OllamaHub-net8.0.exe` / `-net10.0.exe`，装错框架起不来）；`dotnet run` 多目标必须带 `-f`。
-- 日期版本 4 段 `1.3.2026.MMDD`，tag 同名 `v1.3.2026.MMDD`（CI 正则校验，`-p:Version` 只来自 tag）。最新已发 `v1.3.2026.1221`。
+- 日期版本 4 段 `1.3.2026.MMDD`，tag 同名 `v1.3.2026.MMDD`（CI 正则校验，`-p:Version` 只来自 tag）。最新已发 `v1.3.2026.1222`。
 
 ## 关键架构
 - HttpServer 单发：一律缓冲后 `ctx.Response.Body = new ArrayPacket(bytes)`，勿手动分块。
@@ -21,7 +21,7 @@
 - 12 家预设（glm/zhipu 双通道）：deepseek/qwen/kimi/glm/zhipu/siliconflow/volcengine/hunyuan/modelscope/openrouter/anthropic/gemini。模型 Id 易漂移，新增/核对务必联网，无线上端点不写入；现行清单见当日 memory 日志。Kimi K2 系列 2026-12-31 下线后删 `kimi-k2.7-code`/`kimi-k2.6`。
 
 ## 构建 / 发布
-- 构建 `dotnet build -c Release`；self-test `.exe self-test` 当前 **380/0**（双框架均 380/0）。
+- 构建 `dotnet build -c Release`；self-test `.exe self-test` 当前 **404/0**（双框架均 404/0，12-26）。
 - 发版：`git tag v1.3.2026.MMDD && git push origin v1.3.2026.MMDD` → CI 双框架测试+publish 并建 Release。
 - GitHub SNI 偶发阻断走 `api.github.com`；沙箱内取不到 PAT，push 失败需本机手动或 API 重建 commit（字节读 UTF-8 防 GBK、日期转 ISO8601 `+08:00`、嵌套 tree 用 base_tree、message 取 `git cat-file` 原字节）。
 - 菜单命令 p/k/c 由 `HubAgentService` 嵌套子类 `BaseCommandHandler` 自动注册。不引入 NewLife.AI。

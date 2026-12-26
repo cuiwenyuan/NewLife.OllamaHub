@@ -51,6 +51,13 @@
 - **协议/接口**：本轮无入站协议变更。Ollama v0.40.24（12-17）改进 OpenAI 兼容 API 工具调用可靠性、支持 molmoweb2，v0.40.25（12-19）新增 `muse-glimmer-1.5` 与 MLX runner 改进，均属已支持协议下的行为/模型变化，本库无需适配；DeepSeek `deepseek-flash` 仍指向 V4.1-Flash-1214（12-21 已更新显示名）。
 - 防漂移断言新增 4 条（OpenRouter 与 anthropic 各 2）、模型归属断言随新增模型 +4、复核断言新增 6 条，self-test **380 → 394，双框架 394/0 全绿**；样例配置 `settings.sample.json` 31→35、`settings.newmodels.json` 63→67、`settings.anthropic.json` 8→10。
 
+### 模型与协议：2026-12-26 复核
+
+- **新增可调用模型**：**Kimi K3.2 Flash**（`moonshotai/kimi-k3.2-flash`，12-22 发布、12-25 OpenRouter 上架，已写入 `openrouter`）：月之暗面首款 Flash，1M 上下文、原生文本+图像+视频输入、thinking 常开（`reasoning_effort` 五档 low/medium/high/xhigh/max，默认 max）、输入 $0.30/输出 $1.20、默认 `max_completion_tokens` 131,072；`temperature`/`top_p`/`n`/惩罚项固定不可传，预设已配 `dropParams: ["temperature","top_p"]` 防 400。Kimi 开放平台仍标注「暂未上线 API，请联系销售」→ `kimi` / `siliconflow` 官方预设暂不写入，待公开开放后补入。**腾讯 Hy4.1 flash**（12-24 发布并开源，220B 总参 / 12B 激活）：轻量线原地升级，TokenHub 模型名 Hy4.1 flash 但**调用参数仍为 `hy4-flash`**（预设 Id 不变、显示名更新为 `Hunyuan Hy4.1 Flash`；1M 上下文 / 最大输入 960K / 最大输出 64K，价格不变）；OpenRouter 另提供独立 Id `tencent/hy4.1-flash`，已写入 `openrouter`。
+- **明确不写入**（避免调用即 404）：Gemini Helium for cyber（`gemini-helium-cyber-permissive`，12-23 GA 但仅 Fairwind 白名单）、GPT-6.2 Cyber（Daybreak Red 审批；OpenRouter 目录虽列出但无可用端点）、GPT-Ada（邀请制预览）、GLM-5.5 / Kimi K4 / Hy5 / Gemini 4 Krypton / DeepSeek V5（仍未发布）；GLM-5.4 于 12-23 开放权重、Hy4.1 flash 12-23/24 开源权重，均为既有模型无 API 变化。
+- **协议/接口更新**：Anthropic 12-21 起对 Claude 5.5 之后模型新增 `stop_reason: schema_enforcement_failed`（结构化输出/严格工具调用未匹配 schema），入站 `/v1/messages` 已补充同名直通映射；Anthropic 12-22 新增 Resumable Messages（beta `resumption-2026-10-08` 头）与 Claude Tag API（企业），属 Anthropic 专有 beta/管理接口，本库不翻译。Ollama v0.40.26（12-24）仅改进工具调用可靠性、OpenAI 兼容 Responses API 长响应流式与放宽空参数工具调用报错，并新增实验性 `ollama run -x` 本地代理，无新增/变更的协议字段，本库无需改动（本库亦不提供 `/v1/responses` 入站，见 `docs/providers.md`）。OpenAI / Gemini 本轮无影响本库的 API 变更。
+- 防漂移断言新增 2 条、模型归属断言随新增模型 +2、复核断言新增 5 条、`schema_enforcement_failed` 断言 +1，self-test **394 → 404，双框架 404/0 全绿**；样例配置 `settings.sample.json` 35→37、`settings.newmodels.json` 67→69（并更新混元 `hy4-flash` 显示名）。
+
 ### 代码审查修复（2026-12-21）
 
 - 代码审查发现 14 项（6 性能 + 8 Bug）：generate 透传误走 `/api/chat`、URL 日志未脱敏、Gemini API Key 拼在 URL、`/api/health` uptime 起点错误、`/v1/chat/completions` 非流式响应误用 SSE Content-Type、`/v1/messages` 非流式拼接中间帧、`/api/tags` 每次新建 HttpClient 等，均已修复。
